@@ -17,14 +17,22 @@
   li:last-child { border-bottom: none; }
   li small { grid-column: 2; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   pre { background: var(--soft); border-radius: 10px; padding: 12px; font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; align-items: center; }
+  .actions button { margin-top: 0; }
+  .ghost { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 700; }
+  button:disabled { opacity: 0.5; }
   button { font: inherit; font-weight: 700; margin-top: 16px; height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--ink); color: var(--bg); }
 </style>
 </head>
 <body>
   <h1>앱 설치 점검</h1>
-  <p class="sub">10초쯤 기다린 뒤 이 화면 전체를 캡처해 주세요.</p>
+  <p class="sub">10초쯤 기다리면 결과가 모두 나와요. <strong>결과 복사</strong>를 눌러 문의게시판에 붙여 넣거나, 화면을 캡처해 주세요.</p>
   <ul id="list"></ul>
-  <button type="button" id="install" hidden>지금 앱으로 설치</button>
+  <div class="actions">
+    <button type="button" id="copy" disabled>결과 모으는 중…</button>
+    <a class="ghost" href="/contact">문의게시판으로</a>
+    <button type="button" id="install" hidden>지금 앱으로 설치</button>
+  </div>
   <pre id="raw"></pre>
 <script>
   const list = document.getElementById("list");
@@ -48,6 +56,33 @@
   row("sw", "서비스 워커 작동");
   row("prompt", "브라우저가 \"설치 가능한 앱\"으로 인정 (가장 중요)");
   row("mode", "지금 화면 모드");
+
+  // 결과 복사: 각 항목의 ✅/❌와 설명, 아래 기술 정보를 한 번에 복사한다.
+  const copyBtn = document.getElementById("copy");
+  function resultText() {
+    const lines = ["[PlusHome 앱 설치 점검 결과]"];
+    list.querySelectorAll("li").forEach((li) => {
+      lines.push(`${li.children[0].textContent} ${li.children[1].textContent}${li.children[2].textContent ? " — " + li.children[2].textContent : ""}`);
+    });
+    lines.push("", raw.textContent);
+    return lines.join("\n");
+  }
+  copyBtn.addEventListener("click", async () => {
+    const text = resultText();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      // 클립보드 권한이 없을 때를 위한 대체 방법
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    copyBtn.textContent = "복사했어요 ✓";
+    setTimeout(() => { copyBtn.textContent = "결과 복사"; }, 2000);
+  });
 
   let deferred = null;
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -124,6 +159,8 @@
         "time: " + new Date().toISOString(),
         ...extra,
       ].join("\n");
+      copyBtn.disabled = false;
+      copyBtn.textContent = "결과 복사";
     }, 10000);
   })();
 </script>
