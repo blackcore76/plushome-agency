@@ -180,6 +180,71 @@
   margin: 0;
 }
 
+/* ---- 스크린샷 크게 보기 (라이트박스) ---- */
+.app-shot a { display: block; cursor: zoom-in; border-radius: 12px; }
+.app-shot a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(5, 7, 10, 0.94);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 80px;
+}
+.lightbox[hidden] { display: none; }
+.lightbox-figure {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.lightbox-figure img {
+  max-width: 100%;
+  max-height: calc(100% - 40px);
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.lightbox-figure figcaption { color: #e5e7eb; font-size: 14.5px; text-align: center; }
+.lightbox-figure figcaption[hidden] { display: none; }
+.lightbox-count {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  color: #cbd2dc;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.lightbox-btn {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.lightbox-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.lightbox-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.lightbox-btn svg { width: 22px; height: 22px; }
+.lightbox-btn[hidden] { display: none; }
+.lightbox-close { top: 14px; right: 18px; }
+.lightbox-prev { left: 18px; top: 50%; transform: translateY(-50%); }
+.lightbox-next { right: 18px; top: 50%; transform: translateY(-50%); }
+
 /* ---- 등록 폼 ---- */
 .icon-picker { display: flex; gap: 16px; align-items: center; }
 #icon-preview span { color: var(--faint); font-size: 28px; }
@@ -280,6 +345,10 @@
 }
 
 @media (max-width: 640px) {
+  .lightbox { padding: 60px 12px 84px; }
+  .lightbox-prev, .lightbox-next { top: auto; bottom: 20px; transform: none; }
+  .lightbox-prev { left: calc(50% - 56px); }
+  .lightbox-next { right: calc(50% - 56px); }
   .app-head { gap: 14px; }
   .app-icon-lg { width: 64px; height: 64px; border-radius: 16px; }
   .app-shot img { height: 280px; max-width: 200px; }

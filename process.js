@@ -272,9 +272,9 @@ function renderDetail(id, d) {
     `).join("")}</dl>`;
 
   const shotsHtml = (d.images || []).length
-    ? `<div class="app-shots">${d.images.map((img) => `
+    ? `<div class="app-shots">${d.images.map((img, i) => `
         <figure class="app-shot">
-          <a href="${escapeHtml(img.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(img.url)}" loading="lazy" alt="" /></a>
+          <a href="${escapeHtml(img.url)}" target="_blank" rel="noopener" data-shot-index="${i}"><img src="${escapeHtml(img.url)}" loading="lazy" alt="" /></a>
           ${img.caption ? `<figcaption>${escapeHtml(img.caption)}</figcaption>` : ""}
         </figure>
       `).join("")}</div>`
@@ -306,6 +306,15 @@ function renderDetail(id, d) {
     ${adminHtml}
   `;
 
+  detailBody.querySelectorAll("[data-shot-index]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      // Ctrl/Cmd/Shift 클릭은 기존처럼 새 탭으로 연다.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      openLightbox(d.images, Number(link.dataset.shotIndex), link);
+    });
+  });
+
   const editBtn = document.getElementById("btn-edit-project");
   if (editBtn) {
     editBtn.addEventListener("click", () => {
@@ -333,6 +342,74 @@ function renderDetail(id, d) {
     });
   }
 }
+
+// ---- 스크린샷 크게 보기 (라이트박스) ----
+const lightbox = document.getElementById("lightbox");
+const lightboxImg = document.getElementById("lightbox-img");
+const lightboxCaption = document.getElementById("lightbox-caption");
+const lightboxCount = document.getElementById("lightbox-count");
+const lightboxPrev = document.getElementById("lightbox-prev");
+const lightboxNext = document.getElementById("lightbox-next");
+let lightboxImages = [];
+let lightboxIndex = 0;
+let lightboxReturnFocus = null;
+let touchStartX = null;
+
+function showLightboxImage(index) {
+  const total = lightboxImages.length;
+  lightboxIndex = (index + total) % total;
+  const img = lightboxImages[lightboxIndex];
+  lightboxImg.src = img.url;
+  lightboxCaption.textContent = img.caption || "";
+  lightboxCaption.hidden = !img.caption;
+  lightboxCount.textContent = `${lightboxIndex + 1} / ${total}`;
+}
+
+function openLightbox(images, index, returnFocusEl) {
+  lightboxImages = images;
+  lightboxReturnFocus = returnFocusEl;
+  const multiple = images.length > 1;
+  lightboxPrev.hidden = !multiple;
+  lightboxNext.hidden = !multiple;
+  lightboxCount.hidden = !multiple;
+  showLightboxImage(index);
+  // 스크롤만 잠그고 위치는 그대로 두어, 닫으면 보던 자리로 돌아온다.
+  const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+  document.body.style.overflow = "hidden";
+  if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
+  lightbox.hidden = false;
+  document.getElementById("lightbox-close").focus({ preventScroll: true });
+}
+
+function closeLightbox() {
+  if (lightbox.hidden) return;
+  lightbox.hidden = true;
+  lightboxImg.removeAttribute("src");
+  document.body.style.overflow = "";
+  document.body.style.paddingRight = "";
+  if (lightboxReturnFocus) lightboxReturnFocus.focus({ preventScroll: true });
+}
+
+document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
+lightboxPrev.addEventListener("click", () => showLightboxImage(lightboxIndex - 1));
+lightboxNext.addEventListener("click", () => showLightboxImage(lightboxIndex + 1));
+lightbox.addEventListener("click", (e) => {
+  // 이미지와 버튼 밖(어두운 배경)을 누르면 닫는다.
+  if (e.target === lightbox || e.target.classList.contains("lightbox-figure")) closeLightbox();
+});
+document.addEventListener("keydown", (e) => {
+  if (lightbox.hidden) return;
+  if (e.key === "Escape") closeLightbox();
+  else if (e.key === "ArrowLeft" && lightboxImages.length > 1) showLightboxImage(lightboxIndex - 1);
+  else if (e.key === "ArrowRight" && lightboxImages.length > 1) showLightboxImage(lightboxIndex + 1);
+});
+lightbox.addEventListener("touchstart", (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
+lightbox.addEventListener("touchend", (e) => {
+  if (touchStartX === null || lightboxImages.length < 2) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  touchStartX = null;
+  if (Math.abs(dx) > 50) showLightboxImage(lightboxIndex + (dx < 0 ? 1 : -1));
+});
 
 function openWriteForm(existingData) {
   formProject.reset();
