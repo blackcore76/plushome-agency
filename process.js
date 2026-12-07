@@ -121,7 +121,10 @@ function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function compressImage(file, maxW = 550, square = false) {
+// 대표 이미지(첫 장)가 메인·라이트박스에서 크게 보이므로 가로 1280px까지 유지한다.
+const SHOT_MAX_WIDTH = 1280;
+
+function compressImage(file, maxW = SHOT_MAX_WIDTH, square = false) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("이미지를 읽을 수 없습니다."));
@@ -130,13 +133,17 @@ function compressImage(file, maxW = 550, square = false) {
       img.onerror = () => reject(new Error("이미지를 처리할 수 없습니다."));
       img.onload = () => {
         const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        // JPEG는 투명을 지원하지 않아 투명 PNG가 검게 나오므로 흰 배경을 먼저 깐다.
+        const fillWhite = () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); };
         if (square) {
           // 아이콘은 가운데를 정사각형으로 잘라 maxW 크기로 맞춘다.
           const side = Math.min(img.width, img.height);
           const size = Math.min(side, maxW);
           canvas.width = size;
           canvas.height = size;
-          canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+          fillWhite();
+          ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
           resolve(canvas.toDataURL("image/jpeg", 0.9));
           return;
         }
@@ -147,7 +154,8 @@ function compressImage(file, maxW = 550, square = false) {
         }
         canvas.width = width;
         canvas.height = height;
-        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+        fillWhite();
+        ctx.drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL("image/jpeg", 0.82));
       };
       img.src = e.target.result;
@@ -242,7 +250,15 @@ function renderPagination(page, total) {
   addBtn("›", Math.min(page + 1, totalPages), { disabled: page === totalPages });
 }
 
+// 상세는 ?app=<id> 주소로 바로 열 수 있다(메인 쇼케이스 카드, 공유 링크).
+function setAppParam(id) {
+  const url = new URL(location.href);
+  if (id) url.searchParams.set("app", id); else url.searchParams.delete("app");
+  history.replaceState(null, "", url);
+}
+
 async function openDetail(id) {
+  setAppParam(id);
   showView("detail");
   detailBody.innerHTML = '<div class="board-empty">불러오는 중…</div>';
   try {
@@ -332,6 +348,7 @@ function renderDetail(id, d) {
       deleteBtn.disabled = true;
       try {
         await callDeleteProject({ id });
+        setAppParam(null);
         showView("list");
         loadList(1);
         showToast("삭제되었습니다.");
@@ -517,7 +534,7 @@ fileInput.addEventListener("change", async () => {
 
   for (const file of filesToProcess) {
     try {
-      const dataUrl = await compressImage(file, 550);
+      const dataUrl = await compressImage(file);
       const entry = {
         data: dataUrl.split(",")[1],
         contentType: "image/jpeg",
@@ -598,6 +615,7 @@ formProject.addEventListener("submit", async (e) => {
         icon: selectedIcon,
         newImages: imagePayload,
       });
+      setAppParam(null);
       showView("list");
       loadList(currentPage);
       showToast("수정되었습니다.");
@@ -623,6 +641,7 @@ formProject.addEventListener("submit", async (e) => {
 });
 
 document.getElementById("btn-back").addEventListener("click", () => {
+  setAppParam(null);
   showView("list");
   loadList(currentPage);
 });
@@ -639,4 +658,6 @@ document.getElementById("btn-cancel").addEventListener("click", () => {
   }
 });
 
-loadList(1);
+const initialAppId = new URLSearchParams(location.search).get("app");
+if (initialAppId) openDetail(initialAppId);
+else loadList(1);
