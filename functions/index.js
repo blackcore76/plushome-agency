@@ -1,5 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { setGlobalOptions } = require("firebase-functions/v2");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("crypto");
@@ -241,9 +243,7 @@ exports.deleteInquiry = onCall(async (request) => {
     throw new HttpsError("not-found", "존재하지 않는 문의입니다.");
   }
 
-  const d = doc.data();
-  await Promise.all((d.images || []).map((img) => bucket.file(img.path).delete({ ignoreNotFound: true })));
-  await docRef.delete();
+  await deleteInquiryDoc(doc);
 
   return { ok: true };
 });
@@ -267,6 +267,32 @@ exports.postAnswer = onCall(async (request) => {
   await docRef.update({ answer, status: "answered" });
   return { ok: true };
 });
+
+// ---- 문의 보유 기간 관리 ----
+// 개인정보처리방침 제4조: 문의는 작성일로부터 1년간 보관한 뒤 파기한다.
+const INQUIRY_RETENTION_DAYS = 365;
+const PURGE_BATCH = 100;
+
+async function deleteInquiryDoc(doc) {
+  const d = doc.data();
+  await Promise.all((d.images || []).map((img) => bucket.file(img.path).delete({ ignoreNotFound: true })));
+  await doc.ref.delete();
+}
+
+exports.purgeOldInquiries = onSchedule(
+  { schedule: "every day 04:00", timeZone: "Asia/Seoul" },
+  async () => {
+    const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - INQUIRY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    let deleted = 0;
+    for (;;) {
+      const snap = await db.collection("inquiries").where("createdAt", "<", cutoff).limit(PURGE_BATCH).get();
+      for (const doc of snap.docs) await deleteInquiryDoc(doc);
+      deleted += snap.size;
+      if (snap.size < PURGE_BATCH) break;
+    }
+    logger.info(`보유 기간(${INQUIRY_RETENTION_DAYS}일)이 지난 문의 ${deleted}건 삭제`);
+  }
+);
 
 // ---- Project showcase ----
 const MAX_PROJECT_TITLE = 100;

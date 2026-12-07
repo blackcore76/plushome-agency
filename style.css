@@ -452,6 +452,17 @@ a.showcase-card:hover .showcase-go svg { transform: translateX(3px); }
 .feature-card p { color: var(--muted); font-size: 13.5px; line-height: 1.6; margin: 0; }
 
 /* ---- Privacy ---- */
+.policy-notice {
+  margin: 0 0 36px;
+  padding: 14px 18px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  border-radius: 12px;
+  font-size: 14.5px;
+  color: var(--ink);
+  max-width: 760px;
+}
+.policy-notice strong { margin-right: 6px; }
 .privacy h3 { font-size: 17px; margin: 40px 0 10px; }
 .privacy .table-scroll { margin: 4px 0 16px; }
 .privacy .compare-table td, .privacy .compare-table th { font-size: 14px; vertical-align: top; }
