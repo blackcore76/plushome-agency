@@ -139,6 +139,10 @@
 }
 
 .detail-body { max-width: 640px; margin-top: 20px; }
+/* 문의게시판은 상세·작성 화면도 헤더 폭까지 넓힌다(긴 글은 읽기 편하게 한 줄 약 80자). */
+#board-root .detail-body,
+#board-root .board-form { max-width: none; }
+#board-root .detail-section p { max-width: 80ch; }
 .detail-head { margin-bottom: 24px; }
 .detail-head h3 { font-size: 22px; letter-spacing: -0.3px; margin: 0 0 8px; }
 .detail-meta { color: var(--faint); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; }
