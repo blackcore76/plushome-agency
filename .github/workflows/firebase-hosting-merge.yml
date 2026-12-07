@@ -1,10 +1,54 @@
-name: Deploy to Firebase Hosting on merge
+name: Deploy to Firebase on merge
 on:
   push:
     branches:
       - main
+  # Actions 화면에서 수동 실행하면 Functions까지 배포한다.
+  workflow_dispatch:
+
+# 배포가 겹치지 않도록 한 번에 하나씩 순서대로 실행한다.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      functions: ${{ steps.filter.outputs.functions }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            functions:
+              - 'functions/**'
+
+  # functions/ 가 바뀐 경우에만 Functions를 먼저 배포한다.
+  deploy_functions:
+    needs: changes
+    if: needs.changes.outputs.functions == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci
+        working-directory: functions
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_PLUSHOME_AGENCY }}'
+      # --force를 쓰지 않으므로, 코드에서 빠진 함수가 있으면 삭제하지 않고 실패한다(안전장치).
+      - run: npx --yes firebase-tools@15 deploy --only functions --project plushome-agency --non-interactive
+
+  # 화면(Hosting)은 Functions 배포가 끝난 뒤(또는 Functions 변경이 없을 때) 배포한다.
   build_and_deploy:
+    needs: [changes, deploy_functions]
+    if: ${{ !cancelled() && (needs.deploy_functions.result == 'success' || needs.deploy_functions.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
