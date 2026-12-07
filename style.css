@@ -152,28 +152,8 @@ a { color: inherit; text-decoration: none; }
   color: var(--muted);
   font-size: clamp(15.5px, 1.6vw, 18px);
   max-width: 560px;
-  margin: 0 auto 32px;
+  margin: 0 auto;
 }
-.hub-cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 22px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 15px;
-  transition: border-color 0.15s, opacity 0.15s;
-}
-.pill:hover { border-color: var(--ink); }
-.pill svg { width: 15px; height: 15px; transition: transform 0.15s; }
-.pill:hover svg { transform: translateX(3px); }
-.pill-solid { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-.pill-solid:hover { opacity: 0.85; }
 /* ---- App showcase (메인 "지금 쓸 수 있는 앱") ---- */
 .showcase { padding: 0 0 88px; }
 .showcase[hidden] { display: none; }
@@ -421,7 +401,6 @@ a.showcase-card:hover .showcase-go svg { transform: translateX(3px); }
 .strength-card .label { display: block; color: var(--accent); margin-bottom: 10px; font-size: 11.5px; }
 .strength-card h3 { font-size: 17px; letter-spacing: -0.3px; margin: 0 0 8px; }
 .strength-card p { color: var(--muted); font-size: 14px; line-height: 1.65; margin: 0; }
-.hub-next { display: flex; min-height: 0; }
 
 /* ---- Content page (text-driven subpages) ---- */
 .content-block { margin-bottom: 72px; }
@@ -506,6 +485,7 @@ footer.site-footer {
   padding: 18px 0;
   border-top: 1px solid var(--line);
 }
+.footer-info strong { color: var(--ink); font-weight: 700; margin-right: 4px; }
 .footer-bottom {
   border-top: 1px solid var(--line);
   padding-top: 18px;
