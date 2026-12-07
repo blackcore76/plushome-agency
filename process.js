@@ -157,7 +157,7 @@ function compressImage(file, maxW = 550, square = false) {
 }
 
 function skeletonCardsHtml() {
-  return Array.from({ length: 4 }, () => `
+  return Array.from({ length: 2 }, () => `
     <div class="project-card skeleton-card">
       <div class="project-card-thumb"><div class="skeleton-bar" style="width:100%;height:100%;border-radius:0"></div></div>
       <div class="project-card-info">
@@ -195,6 +195,7 @@ async function loadList(page) {
               <h3>${escapeHtml(item.title)}</h3>
               ${item.tagline ? `<p class="project-card-tagline">${escapeHtml(item.tagline)}</p>` : ""}
               <div class="project-card-meta">${statusBadgeHtml(item.status)}${chipsHtml(item)}</div>
+              <span class="project-card-go">자세히 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
             </div>
           </div>
         `;
