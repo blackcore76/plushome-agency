@@ -38,19 +38,35 @@ function cardHtml(item) {
     </a>`;
 }
 
+// 함수가 잠들어 있으면 첫 응답이 2~3초 걸려서, 마지막 목록을 저장해 두었다가 먼저 보여준다.
+const CACHE_KEY = "showcase-items";
+
+function render(allItems) {
+  // 종료된 앱은 메인에서 뺀다.
+  const items = (allItems || []).filter((i) => i.status !== "종료").slice(0, MAX_ITEMS);
+  if (items.length === 0) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  grid.classList.toggle("single", items.length === 1);
+  grid.innerHTML = items.map(cardHtml).join("");
+}
+
 async function loadShowcase() {
+  let cached = null;
+  try {
+    cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+  } catch (e) {}
+  if (cached) render(cached);
   try {
     const res = await callListProjects({ page: 1, pageSize: 20 });
-    // 종료된 앱은 메인에서 뺀다.
-    const items = (res.data.items || []).filter((i) => i.status !== "종료").slice(0, MAX_ITEMS);
-    if (items.length === 0) {
-      section.hidden = true;
-      return;
-    }
-    grid.classList.toggle("single", items.length === 1);
-    grid.innerHTML = items.map(cardHtml).join("");
+    render(res.data.items);
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(res.data.items || []));
+    } catch (e) {}
   } catch (err) {
-    section.hidden = true;
+    if (!cached) section.hidden = true;
   }
 }
 

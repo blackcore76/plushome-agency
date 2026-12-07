@@ -351,13 +351,14 @@ async function saveProjectFile(path, buffer, contentType) {
   return { path, token };
 }
 
-async function uploadProjectImages(docId, images, startIdx) {
+// 파일 이름은 순서와 무관한 고유 ID로 만들어, 순서를 바꾸거나 지워도 겹치지 않게 한다.
+async function uploadProjectImages(docId, images) {
   const stored = [];
   for (let i = 0; i < images.length; i++) {
     const img = images[i];
     const buffer = decodeProjectImage(img);
     const ext = img.contentType.split("/")[1];
-    const saved = await saveProjectFile(`projects/${docId}/${startIdx + i}.${ext}`, buffer, img.contentType);
+    const saved = await saveProjectFile(`projects/${docId}/${randomUUID()}.${ext}`, buffer, img.contentType);
     stored.push({
       ...saved,
       caption: typeof img.caption === "string" ? img.caption.slice(0, MAX_PROJECT_CAPTION) : "",
@@ -384,7 +385,7 @@ exports.createProject = onCall(async (request) => {
   }
 
   const docRef = db.collection("projects").doc();
-  const storedImages = await uploadProjectImages(docRef.id, images, 0);
+  const storedImages = await uploadProjectImages(docRef.id, images);
   const icon = data.icon ? await uploadProjectIcon(docRef.id, data.icon) : null;
 
   await docRef.set({
@@ -454,6 +455,7 @@ exports.getProject = onCall(async (request) => {
     links: d.links || [],
     iconUrl: d.icon ? buildProjectImageUrl(d.icon) : "",
     images: (d.images || []).map((img) => ({
+      key: img.path,
       url: buildProjectImageUrl(img),
       caption: img.caption || "",
       date: img.date || "",
@@ -479,14 +481,52 @@ exports.updateProject = onCall(async (request) => {
 
   const newImages = Array.isArray(data.newImages) ? data.newImages : [];
   const existing = d.images || [];
+  let removedImages = [];
 
-  if (existing.length + newImages.length > MAX_PROJECT_IMAGES) {
-    throw new HttpsError("invalid-argument", `이미지는 최대 ${MAX_PROJECT_IMAGES}장까지 가능합니다.`);
-  }
-
-  if (newImages.length > 0) {
-    const stored = await uploadProjectImages(id, newImages, existing.length);
-    updates.images = [...existing, ...stored];
+  if (Array.isArray(data.imageOrder)) {
+    // imageOrder: 최종 순서. { key: 기존 이미지 path } 또는 { newIndex: newImages의 순번 }, 각각 caption 포함.
+    // 목록에 없는 기존 이미지는 삭제한다.
+    const order = data.imageOrder;
+    if (order.length > MAX_PROJECT_IMAGES) {
+      throw new HttpsError("invalid-argument", `이미지는 최대 ${MAX_PROJECT_IMAGES}장까지 가능합니다.`);
+    }
+    const byPath = new Map(existing.map((img) => [img.path, img]));
+    const usedKeys = new Set();
+    const usedNew = new Set();
+    for (const entry of order) {
+      if (entry && typeof entry.key === "string") {
+        if (!byPath.has(entry.key) || usedKeys.has(entry.key)) {
+          throw new HttpsError("invalid-argument", "스크린샷 순서 정보가 올바르지 않습니다.");
+        }
+        usedKeys.add(entry.key);
+      } else if (entry && Number.isInteger(entry.newIndex)) {
+        if (entry.newIndex < 0 || entry.newIndex >= newImages.length || usedNew.has(entry.newIndex)) {
+          throw new HttpsError("invalid-argument", "스크린샷 순서 정보가 올바르지 않습니다.");
+        }
+        usedNew.add(entry.newIndex);
+      } else {
+        throw new HttpsError("invalid-argument", "스크린샷 순서 정보가 올바르지 않습니다.");
+      }
+    }
+    if (usedNew.size !== newImages.length) {
+      throw new HttpsError("invalid-argument", "스크린샷 순서 정보가 올바르지 않습니다.");
+    }
+    const stored = await uploadProjectImages(id, newImages);
+    updates.images = order.map((entry) => {
+      const base = typeof entry.key === "string" ? byPath.get(entry.key) : stored[entry.newIndex];
+      const caption = typeof entry.caption === "string" ? entry.caption.slice(0, MAX_PROJECT_CAPTION) : base.caption;
+      return { ...base, caption };
+    });
+    removedImages = existing.filter((img) => !usedKeys.has(img.path));
+  } else {
+    // 순서 정보 없이 오면 예전처럼 뒤에 붙인다.
+    if (existing.length + newImages.length > MAX_PROJECT_IMAGES) {
+      throw new HttpsError("invalid-argument", `이미지는 최대 ${MAX_PROJECT_IMAGES}장까지 가능합니다.`);
+    }
+    if (newImages.length > 0) {
+      const stored = await uploadProjectImages(id, newImages);
+      updates.images = [...existing, ...stored];
+    }
   }
 
   if (data.icon) {
@@ -497,6 +537,8 @@ exports.updateProject = onCall(async (request) => {
   }
 
   await docRef.update(updates);
+  // 문서를 먼저 바꾼 뒤 빠진 파일을 지운다(지우다 실패해도 화면은 정상).
+  await Promise.all(removedImages.map((img) => bucket.file(img.path).delete({ ignoreNotFound: true })));
 
   return { ok: true };
 });

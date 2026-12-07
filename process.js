@@ -33,7 +33,7 @@ const formProject = document.getElementById("form-project");
 const formError = document.getElementById("form-error");
 const btnSubmit = document.getElementById("btn-submit");
 const fileInput = document.getElementById("file-input");
-const filePreviewList = document.getElementById("file-preview-list");
+const shotList = document.getElementById("shot-list");
 const detailBody = document.getElementById("detail-body");
 const toast = document.getElementById("toast");
 const confirmModal = document.getElementById("confirm-modal");
@@ -48,7 +48,8 @@ platformChecks.innerHTML = PLATFORMS.map((p) =>
 ).join("");
 
 let currentPage = 1;
-let selectedImages = [];
+// 등록·수정 폼의 스크린샷 목록(최종 순서). 기존 이미지는 { key, url }, 새 이미지는 { data, contentType, url }.
+let shotItems = [];
 let editingProjectId = null;
 let editingProject = null;
 let selectedIcon = null;
@@ -176,43 +177,71 @@ function skeletonCardsHtml() {
   `).join("");
 }
 
+// 함수가 잠들어 있으면 첫 응답이 2~3초 걸려서, 마지막 목록을 저장해 두었다가 먼저 보여준다.
+const LIST_CACHE_PREFIX = "app-list:";
+
+function readListCache(page) {
+  try {
+    const raw = localStorage.getItem(LIST_CACHE_PREFIX + page);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeListCache(page, data) {
+  try {
+    localStorage.setItem(LIST_CACHE_PREFIX + page, JSON.stringify({ items: data.items, total: data.total }));
+  } catch (e) {}
+}
+
+function renderList(page, items, total) {
+  listTotal.textContent = `총 ${total}건`;
+  if (items.length === 0) {
+    projectGrid.innerHTML = '<div class="board-empty">등록된 프로젝트가 없습니다.</div>';
+  } else {
+    projectGrid.innerHTML = "";
+    for (const item of items) {
+      const card = document.createElement("div");
+      card.className = "project-card";
+      const thumbHtml = item.thumbnailUrl
+        ? `<img src="${escapeHtml(item.thumbnailUrl)}" loading="lazy" />`
+        : `<span class="thumb-empty">준비 중</span>`;
+      card.innerHTML = `
+        <div class="project-card-thumb${item.thumbnailUrl ? "" : " empty"}">${thumbHtml}</div>
+        <div class="project-card-info">
+          ${appIconHtml(item.iconUrl, item.title)}
+          <div class="project-card-text">
+            <h3>${escapeHtml(item.title)}</h3>
+            ${item.tagline ? `<p class="project-card-tagline">${escapeHtml(item.tagline)}</p>` : ""}
+            <div class="project-card-meta">${statusBadgeHtml(item.status)}${chipsHtml(item)}</div>
+            <span class="project-card-go">자세히 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </div>
+        </div>
+      `;
+      card.addEventListener("click", () => openDetail(item.id));
+      projectGrid.appendChild(card);
+    }
+  }
+  renderPagination(page, total);
+}
+
 async function loadList(page) {
   currentPage = page;
-  projectGrid.innerHTML = skeletonCardsHtml();
-  pagination.innerHTML = "";
+  const cached = readListCache(page);
+  if (cached) {
+    renderList(page, cached.items, cached.total);
+  } else {
+    projectGrid.innerHTML = skeletonCardsHtml();
+    pagination.innerHTML = "";
+  }
   try {
     const res = await callListProjects({ page, pageSize: PAGE_SIZE });
-    const { items, total } = res.data;
-    listTotal.textContent = `총 ${total}건`;
-
-    if (items.length === 0) {
-      projectGrid.innerHTML = '<div class="board-empty">등록된 프로젝트가 없습니다.</div>';
-    } else {
-      projectGrid.innerHTML = "";
-      for (const item of items) {
-        const card = document.createElement("div");
-        card.className = "project-card";
-        const thumbHtml = item.thumbnailUrl
-          ? `<img src="${escapeHtml(item.thumbnailUrl)}" loading="lazy" />`
-          : `<span class="thumb-empty">준비 중</span>`;
-        card.innerHTML = `
-          <div class="project-card-thumb${item.thumbnailUrl ? "" : " empty"}">${thumbHtml}</div>
-          <div class="project-card-info">
-            ${appIconHtml(item.iconUrl, item.title)}
-            <div class="project-card-text">
-              <h3>${escapeHtml(item.title)}</h3>
-              ${item.tagline ? `<p class="project-card-tagline">${escapeHtml(item.tagline)}</p>` : ""}
-              <div class="project-card-meta">${statusBadgeHtml(item.status)}${chipsHtml(item)}</div>
-              <span class="project-card-go">자세히 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            </div>
-          </div>
-        `;
-        card.addEventListener("click", () => openDetail(item.id));
-        projectGrid.appendChild(card);
-      }
-    }
-    renderPagination(page, total);
+    if (page !== currentPage) return;
+    renderList(page, res.data.items, res.data.total);
+    writeListCache(page, res.data);
   } catch (err) {
+    if (cached || page !== currentPage) return;
     projectGrid.innerHTML = `<div class="board-empty">${escapeHtml(errorMessage(err, "목록을 불러오지 못했습니다."))}</div>`;
   }
 }
@@ -430,12 +459,12 @@ lightbox.addEventListener("touchend", (e) => {
 
 function openWriteForm(existingData) {
   formProject.reset();
-  selectedImages = [];
-  filePreviewList.innerHTML = "";
+  fileInput.value = "";
   formError.hidden = true;
-
-  const existingImagesEl = document.getElementById("existing-images");
-  const existingPreview = document.getElementById("existing-preview");
+  shotItems = existingData
+    ? (existingData.images || []).map((img) => ({ key: img.key, url: img.url, caption: img.caption || "" }))
+    : [];
+  renderShotList();
 
   selectedIcon = null;
   iconInput.value = "";
@@ -455,22 +484,11 @@ function openWriteForm(existingData) {
       cb.checked = (existingData.platforms || []).includes(cb.value);
     });
     btnSubmit.textContent = "수정";
-
-    if (existingData.images && existingData.images.length > 0) {
-      existingImagesEl.hidden = false;
-      existingPreview.innerHTML = existingData.images.map((img) =>
-        `<img src="${escapeHtml(img.url)}" />`
-      ).join("");
-    } else {
-      existingImagesEl.hidden = true;
-    }
   } else {
     editingProjectId = null;
     editingProject = null;
     formProject.updatedDate.value = todayStr();
     btnSubmit.textContent = "등록";
-    existingImagesEl.hidden = true;
-    existingPreview.innerHTML = "";
   }
 
   showView("write");
@@ -518,54 +536,63 @@ iconInput.addEventListener("change", async () => {
   }
 });
 
-fileInput.addEventListener("change", async () => {
-  const files = Array.from(fileInput.files || []);
-  const existingCount = editingProject ? (editingProject.images || []).length : 0;
-  const maxNew = MAX_IMAGES - existingCount;
+function renderShotList() {
+  shotList.innerHTML = "";
+  shotItems.forEach((item, i) => {
+    const li = document.createElement("li");
+    li.className = "shot-item";
+    li.innerHTML = `
+      <span class="shot-order">${i === 0 ? "대표" : i + 1}</span>
+      <img src="${escapeHtml(item.url)}" alt="" />
+      <input type="text" class="shot-caption" placeholder="설명 (선택)" maxlength="200" />
+      <div class="shot-actions">
+        <button type="button" class="shot-btn" data-act="up" aria-label="${i + 1}번 스크린샷 위로" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="shot-btn" data-act="down" aria-label="${i + 1}번 스크린샷 아래로" ${i === shotItems.length - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="shot-btn is-remove" data-act="remove" aria-label="${i + 1}번 스크린샷 빼기">✕</button>
+      </div>
+    `;
+    const caption = li.querySelector(".shot-caption");
+    caption.value = item.caption || "";
+    caption.addEventListener("input", () => { item.caption = caption.value; });
+    li.querySelectorAll(".shot-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.act;
+        if (act === "remove") shotItems.splice(i, 1);
+        else {
+          const to = act === "up" ? i - 1 : i + 1;
+          [shotItems[i], shotItems[to]] = [shotItems[to], shotItems[i]];
+        }
+        renderShotList();
+        // 같은 버튼(옮겨 간 자리)에 포커스를 남겨 연달아 옮기기 쉽게 한다.
+        const target = act === "remove" ? null : shotList.children[act === "up" ? i - 1 : i + 1];
+        const again = target && target.querySelector(`[data-act="${act}"]:not([disabled])`);
+        if (again) again.focus();
+      });
+    });
+    shotList.appendChild(li);
+  });
+}
 
-  const filesToProcess = files.slice(0, maxNew);
-  if (files.length > maxNew) {
-    formError.textContent = `스크린샷은 총 ${MAX_IMAGES}장까지 가능합니다. (기존 ${existingCount}장 + 새로 ${maxNew}장)`;
+fileInput.addEventListener("change", async () => {
+  // 파일 선택 창이 돌려주는 순서는 일정하지 않아서, 파일 이름 순(01, 02 …, 숫자 인식)으로 정렬한다.
+  const files = Array.from(fileInput.files || [])
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  fileInput.value = "";
+  const room = MAX_IMAGES - shotItems.length;
+  if (files.length > room) {
+    formError.textContent = `스크린샷은 총 ${MAX_IMAGES}장까지 가능합니다. 앞의 ${Math.max(room, 0)}장만 추가했어요.`;
     formError.hidden = false;
   }
-
-  selectedImages = [];
-  filePreviewList.innerHTML = "";
-
-  for (const file of filesToProcess) {
+  for (const file of files.slice(0, Math.max(room, 0))) {
     try {
       const dataUrl = await compressImage(file);
-      const entry = {
-        data: dataUrl.split(",")[1],
-        contentType: "image/jpeg",
-        caption: "",
-        date: todayStr(),
-      };
-      selectedImages.push(entry);
-
-      const idx = selectedImages.length - 1;
-      const div = document.createElement("div");
-      div.className = "upload-entry";
-      div.innerHTML = `
-        <img src="${dataUrl}" />
-        <div class="upload-entry-fields">
-          <input type="text" placeholder="설명 (선택)" data-idx="${idx}" data-field="caption" maxlength="200" />
-          <input type="date" value="${todayStr()}" data-idx="${idx}" data-field="date" />
-        </div>
-      `;
-      div.querySelectorAll("input").forEach((input) => {
-        input.addEventListener("input", (e) => {
-          const i = Number(e.target.dataset.idx);
-          const field = e.target.dataset.field;
-          selectedImages[i][field] = e.target.value;
-        });
-      });
-      filePreviewList.appendChild(div);
+      shotItems.push({ data: dataUrl.split(",")[1], contentType: "image/jpeg", url: dataUrl, caption: "" });
     } catch (err) {
       formError.textContent = errorMessage(err, "이미지 처리 중 오류가 발생했습니다.");
       formError.hidden = false;
     }
   }
+  renderShotList();
 });
 
 formProject.addEventListener("submit", async (e) => {
@@ -601,12 +628,17 @@ formProject.addEventListener("submit", async (e) => {
   btnSubmit.textContent = editingProjectId ? "수정 중…" : "등록 중…";
 
   try {
-    const imagePayload = selectedImages.map((img) => ({
+    const newShots = shotItems.filter((item) => !item.key);
+    const imagePayload = newShots.map((img) => ({
       data: img.data,
       contentType: img.contentType,
       caption: img.caption,
-      date: img.date,
+      date: todayStr(),
     }));
+    // 최종 순서: 기존 이미지는 key, 새 이미지는 newImages 안의 순번으로 알려 준다.
+    const imageOrder = shotItems.map((item) => item.key
+      ? { key: item.key, caption: item.caption }
+      : { newIndex: newShots.indexOf(item), caption: item.caption });
 
     if (editingProjectId) {
       await callUpdateProject({
@@ -614,6 +646,7 @@ formProject.addEventListener("submit", async (e) => {
         ...fields,
         icon: selectedIcon,
         newImages: imagePayload,
+        imageOrder,
       });
       setAppParam(null);
       showView("list");

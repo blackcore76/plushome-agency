@@ -6,9 +6,13 @@
 <title>다운로드 — PlusHome Agency</title>
 <meta name="description" content="PlusHome Agency가 직접 만들고 운영하는 앱·웹·유틸리티 모음입니다." />
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+<link rel="preconnect" href="https://asia-northeast3-plushome-agency.cloudfunctions.net" crossorigin />
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" />
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js" />
 <link rel="stylesheet" href="style.css?v=4" />
 <link rel="stylesheet" href="board.css?v=2" />
-<link rel="stylesheet" href="process.css?v=5" />
+<link rel="stylesheet" href="process.css?v=6" />
 </head>
 <body>
 
@@ -107,14 +111,11 @@
               <label>시작일 (선택) <input type="date" name="startDate" /></label>
               <label>최근 업데이트 (선택) <input type="date" name="updatedDate" /></label>
             </div>
-            <div id="existing-images" class="field-row" hidden>
-              <span class="field-label">기존 스크린샷</span>
-              <div id="existing-preview" class="file-preview"></div>
-            </div>
             <div class="field-row">
-              <span class="field-label">스크린샷 추가 (최대 20장, 첫 장이 대표 이미지 · 권장 1024×500 가로형)</span>
+              <span class="field-label">스크린샷 (최대 20장 · 첫 장이 대표 이미지, 권장 1024×500 가로형)</span>
               <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" multiple />
-              <div id="file-preview-list"></div>
+              <p class="field-hint">여러 장을 고르면 파일 이름 순서(01, 02 …)로 추가돼요. ↑ ↓ 로 순서를 바꾸고 ✕ 로 뺄 수 있어요. 저장해야 반영돼요.</p>
+              <ol id="shot-list" class="shot-list"></ol>
             </div>
             <div id="form-error" class="form-error" hidden></div>
             <div class="field-row actions">
@@ -195,6 +196,6 @@
 
 <script src="app.js?v=1"></script>
 <script type="module" src="admin-auth.js?v=1"></script>
-<script type="module" src="process.js?v=5"></script>
+<script type="module" src="process.js?v=6"></script>
 </body>
 </html>

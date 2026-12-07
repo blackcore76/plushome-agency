@@ -105,33 +105,63 @@ function skeletonRowsHtml() {
     .join("");
 }
 
+// 함수가 잠들어 있으면 첫 응답에 2~3초가 걸려서, 마지막으로 받은 목록을 브라우저에
+// 저장해 두었다가 먼저 보여주고 최신 목록이 오면 바꾼다. 공개 목록(가린 이름)만 저장한다.
+const LIST_CACHE_PREFIX = "inquiry-list:";
+
+function readListCache(page) {
+  try {
+    const raw = localStorage.getItem(LIST_CACHE_PREFIX + page);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeListCache(page, data) {
+  try {
+    localStorage.setItem(LIST_CACHE_PREFIX + page, JSON.stringify({ items: data.items, total: data.total }));
+  } catch (e) {}
+}
+
+function renderList(page, items, total) {
+  listTotal.textContent = `총 ${total}건`;
+  if (items.length === 0) {
+    listBody.innerHTML = '<tr><td colspan="4" class="board-empty">등록된 문의가 없습니다.</td></tr>';
+  } else {
+    listBody.innerHTML = "";
+    for (const item of items) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="title-cell"><span class="lock">🔒</span>${escapeHtml(item.title)}</td>
+        <td>${escapeHtml(item.authorName)}</td>
+        <td>${formatDate(item.createdAtMillis)}</td>
+        <td><span class="badge ${item.status === "answered" ? "answered" : "pending"}">${item.status === "answered" ? "답변완료" : "답변대기"}</span></td>
+      `;
+      tr.addEventListener("click", () => openDetail(item.id));
+      listBody.appendChild(tr);
+    }
+  }
+  renderPagination(page, total);
+}
+
 async function loadList(page) {
   currentPage = page;
-  listBody.innerHTML = skeletonRowsHtml();
-  pagination.innerHTML = "";
+  const cached = readListCache(page);
+  if (cached) {
+    renderList(page, cached.items, cached.total);
+  } else {
+    listBody.innerHTML = skeletonRowsHtml();
+    pagination.innerHTML = "";
+  }
   try {
     const res = await callListInquiries({ page, pageSize: PAGE_SIZE });
-    const { items, total } = res.data;
-    listTotal.textContent = `총 ${total}건`;
-
-    if (items.length === 0) {
-      listBody.innerHTML = '<tr><td colspan="4" class="board-empty">등록된 문의가 없습니다.</td></tr>';
-    } else {
-      listBody.innerHTML = "";
-      for (const item of items) {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td class="title-cell"><span class="lock">🔒</span>${escapeHtml(item.title)}</td>
-          <td>${escapeHtml(item.authorName)}</td>
-          <td>${formatDate(item.createdAtMillis)}</td>
-          <td><span class="badge ${item.status === "answered" ? "answered" : "pending"}">${item.status === "answered" ? "답변완료" : "답변대기"}</span></td>
-        `;
-        tr.addEventListener("click", () => openDetail(item.id));
-        listBody.appendChild(tr);
-      }
-    }
-    renderPagination(page, total);
+    // 기다리는 동안 다른 페이지로 이동했으면 늦게 온 응답은 버린다.
+    if (page !== currentPage) return;
+    renderList(page, res.data.items, res.data.total);
+    writeListCache(page, res.data);
   } catch (err) {
+    if (cached || page !== currentPage) return;
     listBody.innerHTML = `<tr><td colspan="4" class="board-empty">${escapeHtml(errorMessage(err, "목록을 불러오지 못했습니다."))}</td></tr>`;
   }
 }
