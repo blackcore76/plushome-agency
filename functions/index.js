@@ -4,7 +4,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const bcrypt = require("bcryptjs");
-const { randomUUID } = require("crypto");
+const { randomUUID, randomBytes, createHmac } = require("crypto");
 
 admin.initializeApp();
 setGlobalOptions({ region: "asia-northeast3" });
@@ -68,10 +68,65 @@ function buildDetail(d, isAdmin) {
   };
 }
 
+// ---- 문의 스팸 방어 ----
+const RATE_LIMIT_MAX = 3; // 같은 접속 주소에서
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1시간에 3건까지
+const MIN_FILL_MS = 3000; // 폼을 연 뒤 3초 안에 제출하면 봇으로 본다
+const MAX_CONTENT_URLS = 2;
+const URL_PATTERN = /(https?:\/\/|www\.)\S+/gi;
+
+let rateSecretCache = null;
+
+// 접속 주소는 저장하지 않고, 서버만 아는 비밀값과 날짜로 되돌릴 수 없게 바꾼 값만 쓴다.
+async function getRateSecret() {
+  if (rateSecretCache) return rateSecretCache;
+  const ref = db.collection("config").doc("rateLimit");
+  rateSecretCache = await db.runTransaction(async (t) => {
+    const snap = await t.get(ref);
+    if (snap.exists && snap.data().secret) return snap.data().secret;
+    const secret = randomBytes(32).toString("hex");
+    t.set(ref, { secret });
+    return secret;
+  });
+  return rateSecretCache;
+}
+
+function clientIp(request) {
+  const raw = request.rawRequest;
+  if (!raw) return "";
+  const forwarded = raw.headers && raw.headers["x-forwarded-for"];
+  const first = typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "";
+  return first || raw.ip || "";
+}
+
+async function checkInquiryRateLimit(request) {
+  const ip = clientIp(request);
+  if (!ip) return;
+  const secret = await getRateSecret();
+  const day = new Date().toISOString().slice(0, 10);
+  const key = createHmac("sha256", secret).update(`${day}|${ip}`).digest("hex");
+  const ref = db.collection("inquiryRate").doc(key);
+  const now = Date.now();
+  await db.runTransaction(async (t) => {
+    const snap = await t.get(ref);
+    const recent = (snap.exists ? snap.data().times || [] : []).filter((ms) => now - ms < RATE_LIMIT_WINDOW_MS);
+    if (recent.length >= RATE_LIMIT_MAX) {
+      throw new HttpsError("resource-exhausted", "문의는 1시간에 3건까지 남길 수 있습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    recent.push(now);
+    t.set(ref, { times: recent, updatedAt: admin.firestore.Timestamp.fromMillis(now) });
+  });
+}
+
 exports.submitInquiry = onCall(async (request) => {
   const data = request.data || {};
 
   if (typeof data.website === "string" && data.website.trim() !== "") {
+    return { id: "ok" };
+  }
+  // 폼을 연 뒤 너무 빨리 제출하면 봇으로 보고, 저장하지 않은 채 성공처럼 응답한다.
+  const fillMs = Number(data.fillMs);
+  if (Number.isFinite(fillMs) && fillMs < MIN_FILL_MS) {
     return { id: "ok" };
   }
 
@@ -79,6 +134,12 @@ exports.submitInquiry = onCall(async (request) => {
   const authorName = assertString(data.authorName, "이름", MAX_NAME);
   const contact = assertString(data.contact, "연락처", MAX_CONTACT);
   const content = assertString(data.content, "문의 내용", MAX_CONTENT);
+  if (/(https?:\/\/|www\.)/i.test(title)) {
+    throw new HttpsError("invalid-argument", "제목에는 링크를 넣을 수 없습니다.");
+  }
+  if ((content.match(URL_PATTERN) || []).length > MAX_CONTENT_URLS) {
+    throw new HttpsError("invalid-argument", `본문에는 링크를 ${MAX_CONTENT_URLS}개까지 넣을 수 있습니다. 참고 링크 칸을 이용해 주세요.`);
+  }
 
   const password = data.password;
   if (typeof password !== "string" || password.length < 4 || password.length > 30) {
@@ -110,6 +171,8 @@ exports.submitInquiry = onCall(async (request) => {
     }
     decodedImages.push({ buffer, contentType: img.contentType });
   }
+
+  await checkInquiryRateLimit(request);
 
   const passwordHash = await bcrypt.hash(password, 10);
   const docRef = db.collection("inquiries").doc();
@@ -291,6 +354,11 @@ exports.purgeOldInquiries = onSchedule(
       if (snap.size < PURGE_BATCH) break;
     }
     logger.info(`보유 기간(${INQUIRY_RETENTION_DAYS}일)이 지난 문의 ${deleted}건 삭제`);
+
+    // 연속 작성 제한용 기록은 하루가 지나면 지운다.
+    const rateCutoff = admin.firestore.Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+    const rateSnap = await db.collection("inquiryRate").where("updatedAt", "<", rateCutoff).limit(500).get();
+    await Promise.all(rateSnap.docs.map((doc) => doc.ref.delete()));
   }
 );
 

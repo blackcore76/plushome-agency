@@ -347,7 +347,11 @@ document.getElementById("btn-back").addEventListener("click", () => {
   loadList(currentPage);
 });
 
+// 작성 시간 확인(스팸 방어): 폼을 연 시점부터 제출까지 걸린 시간을 함께 보낸다.
+let formOpenedAt = 0;
+
 document.getElementById("btn-new").addEventListener("click", () => {
+  formOpenedAt = performance.now();
   formWrite.reset();
   selectedImages = [];
   filePreview.innerHTML = "";
@@ -425,6 +429,7 @@ formWrite.addEventListener("submit", async (e) => {
     links,
     images: selectedImages,
     website: fd.get("website") || "",
+    fillMs: Math.round(performance.now() - formOpenedAt),
   };
 
   btnSubmit.disabled = true;
