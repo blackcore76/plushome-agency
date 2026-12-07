@@ -106,8 +106,9 @@
 .app-icon-lg.app-icon-fallback span { font-size: 36px; }
 
 /* ---- 상세 (스토어 등록정보 형태) ---- */
-/* 문의 게시판과 같은 .detail-body(640px)를 쓰지만, 앱 상세는 헤더 폭까지 넓힌다. */
-#process-root .detail-body { max-width: none; }
+/* 문의 게시판과 같은 .detail-body·.board-form(640px)을 쓰지만, 앱 상세와 등록 폼은 헤더 폭까지 넓힌다. */
+#process-root .detail-body,
+#process-root .board-form { max-width: none; }
 .app-head {
   display: flex;
   gap: 20px;
