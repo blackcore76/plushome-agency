@@ -22,6 +22,7 @@ const MAX_IMAGES = 20;
 const MAX_LINKS = 4;
 const PLATFORMS = ["PWA", "웹", "Android", "iOS", "macOS", "Windows", "기타"];
 const STATUS_BADGE = { "운영중": "answered", "개발중": "pending", "종료": "ended" };
+const LISTING_LABEL = { lab: "다른 프로젝트", hidden: "숨김" };
 
 const viewList = document.getElementById("view-list");
 const viewDetail = document.getElementById("view-detail");
@@ -107,6 +108,11 @@ function appIconHtml(iconUrl, title, sizeClass = "") {
   return `<div class="app-icon app-icon-fallback ${sizeClass}"><span>${escapeHtml(initial)}</span></div>`;
 }
 
+// 관리자 화면에서 다운로드가 아닌 항목을 구분해 보여준다.
+function listingBadgeHtml(listing) {
+  return LISTING_LABEL[listing] ? `<span class="badge listing-${listing}">${LISTING_LABEL[listing]}</span>` : "";
+}
+
 function chipsHtml(d) {
   const chips = [];
   if (d.category) chips.push(d.category);
@@ -190,6 +196,8 @@ function readListCache(page) {
 }
 
 function writeListCache(page, data) {
+  // 관리자 목록에는 숨김·다른 프로젝트 항목이 섞여 있어 저장하지 않는다.
+  if (isSignedIn) return;
   try {
     localStorage.setItem(LIST_CACHE_PREFIX + page, JSON.stringify({ items: data.items, total: data.total }));
   } catch (e) {}
@@ -214,7 +222,7 @@ function renderList(page, items, total) {
           <div class="project-card-text">
             <h3>${escapeHtml(item.title)}</h3>
             ${item.tagline ? `<p class="project-card-tagline">${escapeHtml(item.tagline)}</p>` : ""}
-            <div class="project-card-meta">${statusBadgeHtml(item.status)}${chipsHtml(item)}</div>
+            <div class="project-card-meta">${listingBadgeHtml(item.listing)}${statusBadgeHtml(item.status)}${chipsHtml(item)}</div>
             <span class="project-card-go">자세히 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
           </div>
         </div>
@@ -338,7 +346,7 @@ function renderDetail(id, d) {
       <div class="app-head-text">
         <h3>${escapeHtml(d.title)}</h3>
         ${d.tagline ? `<p class="app-tagline">${escapeHtml(d.tagline)}</p>` : ""}
-        <div class="project-card-meta">${statusBadgeHtml(d.status)}${chipsHtml(d)}</div>
+        <div class="project-card-meta">${listingBadgeHtml(d.listing)}${statusBadgeHtml(d.status)}${chipsHtml(d)}</div>
       </div>
     </div>
     ${linksHtml}
@@ -477,6 +485,7 @@ function openWriteForm(existingData) {
     formProject.description.value = existingData.description || "";
     formProject.category.value = existingData.category || "개인";
     formProject.status.value = existingData.status;
+    formProject.listing.value = existingData.listing || "apps";
     formProject.version.value = existingData.version || "";
     formProject.startDate.value = existingData.startDate || "";
     formProject.updatedDate.value = existingData.updatedDate || "";
@@ -605,6 +614,7 @@ formProject.addEventListener("submit", async (e) => {
     description: formProject.description.value.trim(),
     category: formProject.category.value,
     status: formProject.status.value,
+    listing: formProject.listing.value,
     platforms: Array.from(formProject.querySelectorAll('input[name="platforms"]:checked')).map((cb) => cb.value),
     version: formProject.version.value.trim(),
     startDate: formProject.startDate.value,

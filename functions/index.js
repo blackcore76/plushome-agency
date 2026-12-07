@@ -374,6 +374,16 @@ const MAX_PROJECT_LINK_LABEL = 20;
 const PROJECT_STATUSES = ["운영중", "개발중", "종료"];
 const PROJECT_CATEGORIES = ["개인", "업무"];
 const PROJECT_PLATFORMS = ["PWA", "웹", "Android", "iOS", "macOS", "Windows", "기타"];
+// 공개 위치: apps(다운로드·메인 쇼케이스), lab(메인 "다른 프로젝트"), hidden(관리자만)
+const PROJECT_LISTINGS = ["apps", "lab", "hidden"];
+
+function normalizeListing(listing) {
+  return PROJECT_LISTINGS.includes(listing) ? listing : "apps";
+}
+
+function isAdminRequest(request) {
+  return !!(request.auth && request.auth.uid === ADMIN_UID);
+}
 
 function buildProjectImageUrl(img) {
   return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(img.path)}?alt=media&token=${img.token}`;
@@ -421,6 +431,7 @@ function parseProjectFields(data) {
     startDate: optionalString(data.startDate, 10),
     updatedDate: optionalString(data.updatedDate, 10),
     links: parseProjectLinks(data.links),
+    listing: normalizeListing(data.listing),
   };
 }
 
@@ -496,18 +507,19 @@ exports.listProjects = onCall(async (request) => {
   const data = request.data || {};
   const pageSize = Math.min(Math.max(Number(data.pageSize) || 10, 1), 50);
   const page = Math.max(Number(data.page) || 1, 1);
+  // listing: "apps"(기본) | "lab". 관리자가 apps 목록을 볼 때는 관리할 수 있게 모든 항목을 함께 준다.
+  const listing = data.listing === "lab" ? "lab" : "apps";
+  const admin = isAdminRequest(request);
 
-  const query = db.collection("projects")
-    .orderBy("createdAt", "desc")
-    .offset((page - 1) * pageSize)
-    .limit(pageSize);
+  // 앱 수가 적어 전체를 읽어 걸러낸 뒤 페이지를 나눈다(수백 개를 넘으면 색인 쿼리로 바꿀 것).
+  const snap = await db.collection("projects").orderBy("createdAt", "desc").get();
+  const matched = snap.docs.filter((doc) => {
+    const l = normalizeListing(doc.data().listing);
+    if (listing === "lab") return l === "lab";
+    return admin || l === "apps";
+  });
 
-  const [snap, countSnap] = await Promise.all([
-    query.get(),
-    db.collection("projects").count().get(),
-  ]);
-
-  const items = snap.docs.map((doc) => {
+  const items = matched.slice((page - 1) * pageSize, page * pageSize).map((doc) => {
     const d = doc.data();
     const thumb = d.images && d.images.length > 0 ? d.images[0] : null;
     return {
@@ -517,13 +529,15 @@ exports.listProjects = onCall(async (request) => {
       category: d.category || "",
       platforms: d.platforms || [],
       status: normalizeProjectStatus(d.status),
+      listing: normalizeListing(d.listing),
+      primaryUrl: (d.links && d.links[0] && d.links[0].url) || "",
       iconUrl: d.icon ? buildProjectImageUrl(d.icon) : "",
       thumbnailUrl: thumb ? buildProjectImageUrl(thumb) : "",
       imageCount: (d.images || []).length,
     };
   });
 
-  return { items, total: countSnap.data().count, page, pageSize };
+  return { items, total: matched.length, page, pageSize };
 });
 
 exports.getProject = onCall(async (request) => {
@@ -535,10 +549,15 @@ exports.getProject = onCall(async (request) => {
   if (!doc.exists) throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
 
   const d = doc.data();
+  // 숨김 항목은 관리자만 볼 수 있다.
+  if (normalizeListing(d.listing) === "hidden" && !isAdminRequest(request)) {
+    throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
+  }
   return {
     title: d.title,
     tagline: d.tagline || "",
     description: d.description || "",
+    listing: normalizeListing(d.listing),
     category: d.category || "",
     platforms: d.platforms || [],
     status: normalizeProjectStatus(d.status),

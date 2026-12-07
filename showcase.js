@@ -42,8 +42,10 @@ function cardHtml(item) {
 const CACHE_KEY = "showcase-items";
 
 function render(allItems) {
-  // 종료된 앱은 메인에서 뺀다.
-  const items = (allItems || []).filter((i) => i.status !== "종료").slice(0, MAX_ITEMS);
+  // 다운로드에 공개한 앱만 보여주고, 종료된 앱은 뺀다(관리자로 로그인해도 같은 화면).
+  const items = (allItems || [])
+    .filter((i) => (i.listing || "apps") === "apps" && i.status !== "종료")
+    .slice(0, MAX_ITEMS);
   if (items.length === 0) {
     section.hidden = true;
     return;
@@ -71,3 +73,42 @@ async function loadShowcase() {
 }
 
 loadShowcase();
+
+// ---- 다른 프로젝트 (공개 위치 = lab) ----
+const labSection = document.getElementById("lab");
+const labItems = document.getElementById("lab-items");
+const LAB_CACHE_KEY = "lab-items";
+
+function renderLab(items) {
+  if (!items || items.length === 0) {
+    labSection.hidden = true;
+    return;
+  }
+  labItems.innerHTML = items.map((item) => {
+    const external = !!item.primaryUrl;
+    const href = external ? item.primaryUrl : `apps.html?app=${encodeURIComponent(item.id)}`;
+    const text = item.tagline ? `${item.title} — ${item.tagline}` : item.title;
+    return `<a class="trust-item" href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener"' : ""}><span class="dot"></span>${escapeHtml(text)}</a>`;
+  }).join("");
+  labSection.hidden = false;
+}
+
+async function loadLab() {
+  let cached = null;
+  try {
+    cached = JSON.parse(localStorage.getItem(LAB_CACHE_KEY) || "null");
+  } catch (e) {}
+  if (cached) renderLab(cached);
+  try {
+    const res = await callListProjects({ listing: "lab", page: 1, pageSize: 20 });
+    const items = res.data.items || [];
+    renderLab(items);
+    try {
+      localStorage.setItem(LAB_CACHE_KEY, JSON.stringify(items));
+    } catch (e) {}
+  } catch (err) {
+    if (!cached) labSection.hidden = true;
+  }
+}
+
+loadLab();

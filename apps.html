@@ -18,7 +18,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js" />
 <link rel="stylesheet" href="style.css?v=10" />
 <link rel="stylesheet" href="board.css?v=3" />
-<link rel="stylesheet" href="process.css?v=6" />
+<link rel="stylesheet" href="process.css?v=7" />
 </head>
 <body>
 
@@ -90,6 +90,15 @@
                   <option value="운영중">운영중</option>
                   <option value="개발중">개발중</option>
                   <option value="종료">종료</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label>공개 위치
+                <select name="listing">
+                  <option value="apps">다운로드 — 메인 "지금 쓸 수 있는 앱"과 다운로드 페이지에 표시</option>
+                  <option value="lab">다른 프로젝트 — 메인 "다른 프로젝트" 줄에만 표시</option>
+                  <option value="hidden">숨김 — 관리자만 보기</option>
                 </select>
               </label>
             </div>
@@ -202,6 +211,6 @@
 
 <script src="app.js?v=2"></script>
 <script type="module" src="admin-auth.js?v=3"></script>
-<script type="module" src="process.js?v=6"></script>
+<script type="module" src="process.js?v=8"></script>
 </body>
 </html>

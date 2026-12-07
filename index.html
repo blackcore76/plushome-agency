@@ -61,14 +61,11 @@
     </div>
   </section>
 
-  <section class="trust">
+  <!-- 관리자가 다운로드 등록 화면에서 공개 위치를 "다른 프로젝트"로 고른 항목이 여기에 표시된다. -->
+  <section class="trust" id="lab" hidden>
     <div class="wrap">
       <span class="label">다른 프로젝트</span>
-      <div class="trust-items">
-        <a class="trust-item" href="https://plushome.kr" target="_blank" rel="noopener"><span class="dot"></span>PlusHome — 임대관리 PWA</a>
-        <a class="trust-item" href="https://blackcore76.github.io/home" target="_blank" rel="noopener"><span class="dot"></span>BlackCore — 개인 멀티툴 PWA</a>
-        <a class="trust-item" href="https://github.com/blackcore76/SubDock" target="_blank" rel="noopener"><span class="dot"></span>SubDock — macOS 서브모니터 유틸</a>
-      </div>
+      <div class="trust-items" id="lab-items"></div>
     </div>
   </section>
 
@@ -147,6 +144,6 @@
 
 <script src="app.js?v=2"></script>
 <script type="module" src="admin-auth.js?v=3"></script>
-<script type="module" src="showcase.js?v=2"></script>
+<script type="module" src="showcase.js?v=3"></script>
 </body>
 </html>

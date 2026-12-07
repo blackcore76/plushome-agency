@@ -83,6 +83,8 @@
   padding: 2px 9px;
 }
 .badge.ended { background: var(--line); color: var(--muted); }
+.badge.listing-lab { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+.badge.listing-hidden { background: var(--line); color: var(--ink); }
 
 /* ---- 앱 아이콘 ---- */
 .app-icon {
