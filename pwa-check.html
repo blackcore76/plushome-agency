@@ -56,6 +56,7 @@
   row("sw", "서비스 워커 작동");
   row("prompt", "브라우저가 \"설치 가능한 앱\"으로 인정 (가장 중요)");
   row("mode", "지금 화면 모드");
+  row("filter", "광고 차단·필터링 앱의 흔적");
 
   // 결과 복사: 각 항목의 ✅/❌와 설명, 아래 기술 정보를 한 번에 복사한다.
   const copyBtn = document.getElementById("copy");
@@ -105,6 +106,12 @@
       const res = await fetch("/?pwa-check=" + Date.now(), { cache: "no-store" });
       const html = await res.text();
       const has = /rel=["']?manifest/i.test(html);
+      // 광고 차단·보안 앱이 페이지에 끼워 넣는 흔적(스크립트 주소 등)을 찾는다.
+      const markers = [
+        [/adguard/i, "AdGuard"], [/adblock/i, "AdBlock 계열"], [/ublock/i, "uBlock"],
+        [/kaspersky|kis\.v2\.scr/i, "Kaspersky"], [/avast|avg\./i, "Avast/AVG"], [/norton|symantec/i, "Norton"],
+      ].filter(([re]) => re.test(html)).map(([, name]) => name);
+            window.__filterInfo = { markers, hasManifest: has, length: html.length };
       const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || "(제목 없음)";
       set("html", has, `${has ? "연결되어 있어요." : "메인 페이지에 연결이 없어요."} · ${res.status} · ${html.length}자 · 제목: ${title}`);
       extra.push("main url: " + res.url, "main status: " + res.status + " redirected: " + res.redirected);
@@ -149,10 +156,24 @@
 
     const standalone = matchMedia("(display-mode: standalone)").matches;
     const minimal = matchMedia("(display-mode: minimal-ui)").matches;
+    const info = window.__filterInfo;
+    if (info) {
+      if (info.markers.length === 0) set("filter", true, "페이지를 고치는 흔적이 없어요.");
+      else if (info.hasManifest) set("filter", null, `${info.markers.join(", ")} 흔적이 있지만 앱 설정 연결은 그대로라 설치에는 영향이 없어요.`);
+      else set("filter", false, `${info.markers.join(", ")}이(가) 페이지를 고치면서 앱 설정 연결이 빠졌어요. 이 앱의 허용 목록에 plushome.co.kr을 추가해 주세요.`);
+    } else {
+      set("filter", null, "확인하지 못했어요.");
+    }
     set("mode", null, standalone ? "앱(standalone)으로 열림" : minimal ? "minimal-ui(맨 위 칸 있음)로 열림" : "브라우저 탭으로 열림");
 
     setTimeout(() => {
-      if (!deferred) set("prompt", false, "10초 동안 설치 가능 신호가 오지 않았어요. 이미 설치된 앱이 있거나, 브라우저가 조건을 인정하지 않는 상태예요.");
+      if (!deferred) {
+        if (standalone || minimal) {
+          set("prompt", null, "이미 설치된 앱 안에서 열려 있어서 확인할 필요가 없어요.");
+        } else {
+          set("prompt", false, "10초 동안 설치 가능 신호가 오지 않았어요. 이미 설치된 앱이 있거나, 브라우저가 조건을 인정하지 않는 상태예요. (아이폰 Safari는 이 신호를 보내지 않아요. 공유 → 홈 화면에 추가로 설치해 주세요.)");
+        }
+      }
       raw.textContent = [
         "UA: " + navigator.userAgent,
         "online: " + navigator.onLine,
