@@ -25,3 +25,10 @@ if (themeToggle) {
   });
   render();
 }
+
+// 홈 화면 설치(PWA)와 오프라인 안내를 위한 서비스 워커 등록
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
