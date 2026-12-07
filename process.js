@@ -103,7 +103,7 @@ function statusBadgeHtml(status) {
 }
 
 function appIconHtml(iconUrl, title, sizeClass = "") {
-  if (iconUrl) return `<div class="app-icon ${sizeClass}"><img src="${escapeHtml(iconUrl)}" alt="" /></div>`;
+  if (iconUrl) return `<div class="app-icon ${sizeClass}"><img src="${escapeHtml(iconUrl)}" alt="${escapeHtml((title || "앱") + " 아이콘")}" /></div>`;
   const initial = (title || "?").trim().charAt(0).toUpperCase();
   return `<div class="app-icon app-icon-fallback ${sizeClass}"><span>${escapeHtml(initial)}</span></div>`;
 }
@@ -213,7 +213,7 @@ function renderList(page, items, total) {
       const card = document.createElement("div");
       card.className = "project-card";
       const thumbHtml = item.thumbnailUrl
-        ? `<img src="${escapeHtml(item.thumbnailUrl)}" loading="lazy" />`
+        ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml((item.title || "앱") + " 대표 이미지")}" loading="lazy" />`
         : `<span class="thumb-empty">준비 중</span>`;
       card.innerHTML = `
         <div class="project-card-thumb${item.thumbnailUrl ? "" : " empty"}">${thumbHtml}</div>
@@ -327,7 +327,7 @@ function renderDetail(id, d) {
   const shotsHtml = (d.images || []).length
     ? `<div class="app-shots">${d.images.map((img, i) => `
         <figure class="app-shot">
-          <a href="${escapeHtml(img.url)}" target="_blank" rel="noopener" data-shot-index="${i}"><img src="${escapeHtml(img.url)}" loading="lazy" alt="" /></a>
+          <a href="${escapeHtml(img.url)}" target="_blank" rel="noopener" data-shot-index="${i}"><img src="${escapeHtml(img.url)}" loading="lazy" alt="${escapeHtml(img.caption || `${d.title || "앱"} 스크린샷 ${i + 1}`)}" /></a>
           ${img.caption ? `<figcaption>${escapeHtml(img.caption)}</figcaption>` : ""}
         </figure>
       `).join("")}</div>`
@@ -414,6 +414,7 @@ function showLightboxImage(index) {
   lightboxIndex = (index + total) % total;
   const img = lightboxImages[lightboxIndex];
   lightboxImg.src = img.url;
+  lightboxImg.alt = img.caption || `스크린샷 ${lightboxIndex + 1}`;
   lightboxCaption.textContent = img.caption || "";
   lightboxCaption.hidden = !img.caption;
   lightboxCount.textContent = `${lightboxIndex + 1} / ${total}`;

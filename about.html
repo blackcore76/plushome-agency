@@ -11,8 +11,19 @@
 <meta name="apple-mobile-web-app-title" content="PlusHome" />
 <title>소개 — PlusHome Agency</title>
 <meta name="description" content="PlusHome Agency가 만드는 앱의 종류와 만드는 과정, 앱을 쓸 수 있는 곳을 정리했습니다." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="PlusHome Agency" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:title" content="소개 — PlusHome Agency" />
+<meta property="og:description" content="PlusHome Agency가 만드는 앱의 종류와 만드는 과정, 앱을 쓸 수 있는 곳을 정리했습니다." />
+<meta property="og:url" content="https://plushome.co.kr/about" />
+<meta property="og:image" content="https://plushome.co.kr/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="PlusHome Agency — 필요한 앱은 직접 만들어 씁니다" />
+<meta name="twitter:card" content="summary_large_image" />
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=10" />
+<link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
 
@@ -26,7 +37,7 @@
     </nav>
     <div class="nav-right">
       <button type="button" class="theme-toggle" id="theme-toggle" aria-label="테마 전환">🌙</button>
-      <button type="button" class="admin-trigger" id="admin-trigger" aria-label="관리자">+</button>
+      <button type="button" class="admin-trigger" id="admin-trigger" hidden aria-label="관리자">+</button>
       <button class="nav-toggle" aria-label="메뉴 열기"><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -144,12 +155,12 @@
     </div>
     <div class="footer-bottom">
       <span>&copy; 2026 PlusHome Agency. All rights reserved.</span>
-      <span>plushome.co.kr</span>
+      <span>plushome.co.kr<button type="button" class="admin-footer" id="admin-footer">관리자</button></span>
     </div>
   </div>
 </footer>
 
 <script src="app.js?v=2"></script>
-<script type="module" src="admin-auth.js?v=3"></script>
+<script type="module" src="admin-auth.js?v=4"></script>
 </body>
 </html>

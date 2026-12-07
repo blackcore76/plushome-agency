@@ -12,9 +12,13 @@ const ADMIN_UID = "5LM5VFGcQRU46C2XUWJmVma3Uco2";
 
 const auth = getAuth(app);
 const btn = document.getElementById("admin-trigger");
+// 방문자에게는 머리글 버튼을 숨기고, 로그인은 바닥글의 작은 "관리자" 글자로 한다.
+const footerBtn = document.getElementById("admin-footer");
 
-// 로그아웃 상태: 눈에 덜 띄는 "+" / 로그인 상태: "● 관리자" 배지로 바꿔 한눈에 알 수 있게 한다.
+// 로그인 상태에서만 머리글에 "● 관리자" 배지를 보여 한눈에 알 수 있게 한다.
 function renderAdminButton(user) {
+  btn.hidden = !user;
+  if (footerBtn) footerBtn.textContent = user ? "관리자 로그아웃" : "관리자";
   btn.classList.toggle("is-signed-in", !!user);
   if (user) {
     btn.innerHTML = '<span class="admin-dot" aria-hidden="true"></span><span class="admin-label">관리자</span>';
@@ -27,18 +31,21 @@ function renderAdminButton(user) {
   }
 }
 
+async function toggleAdmin() {
+  if (auth.currentUser) {
+    if (confirm("관리자 로그아웃할까요?")) await signOut(auth);
+    return;
+  }
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 if (btn) {
-  btn.addEventListener("click", async () => {
-    if (auth.currentUser) {
-      if (confirm("관리자 로그아웃할까요?")) await signOut(auth);
-      return;
-    }
-    try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-    } catch (err) {
-      console.error(err);
-    }
-  });
+  btn.addEventListener("click", toggleAdmin);
+  if (footerBtn) footerBtn.addEventListener("click", toggleAdmin);
 
   onAuthStateChanged(auth, async (user) => {
     if (user && user.uid !== ADMIN_UID) {

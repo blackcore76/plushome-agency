@@ -10,12 +10,23 @@
 <meta name="theme-color" content="#0a0d12" media="(prefers-color-scheme: dark)" />
 <meta name="apple-mobile-web-app-title" content="PlusHome" />
 <title>문의게시판 — PlusHome Agency</title>
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="PlusHome Agency" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:title" content="문의게시판 — PlusHome Agency" />
+<meta property="og:description" content="PlusHome Agency가 직접 만들고 운영하는 앱 모음입니다." />
+<meta property="og:url" content="https://plushome.co.kr/contact" />
+<meta property="og:image" content="https://plushome.co.kr/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="PlusHome Agency — 필요한 앱은 직접 만들어 씁니다" />
+<meta name="twitter:card" content="summary_large_image" />
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
 <link rel="preconnect" href="https://asia-northeast3-plushome-agency.cloudfunctions.net" crossorigin />
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" />
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js" />
-<link rel="stylesheet" href="style.css?v=10" />
+<link rel="stylesheet" href="style.css?v=11" />
 <link rel="stylesheet" href="board.css?v=3" />
 </head>
 <body>
@@ -30,7 +41,7 @@
     </nav>
     <div class="nav-right">
       <button type="button" class="theme-toggle" id="theme-toggle" aria-label="테마 전환">🌙</button>
-      <button type="button" class="admin-trigger" id="admin-trigger" aria-label="관리자">+</button>
+      <button type="button" class="admin-trigger" id="admin-trigger" hidden aria-label="관리자">+</button>
       <button class="nav-toggle" aria-label="메뉴 열기"><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -163,13 +174,13 @@
     </div>
     <div class="footer-bottom">
       <span>&copy; 2026 PlusHome Agency. All rights reserved.</span>
-      <span>plushome.co.kr</span>
+      <span>plushome.co.kr<button type="button" class="admin-footer" id="admin-footer">관리자</button></span>
     </div>
   </div>
 </footer>
 
 <script src="app.js?v=2"></script>
-<script type="module" src="admin-auth.js?v=3"></script>
-<script type="module" src="board.js?v=3"></script>
+<script type="module" src="admin-auth.js?v=4"></script>
+<script type="module" src="board.js?v=4"></script>
 </body>
 </html>

@@ -262,7 +262,7 @@ function renderDetail(d) {
     ? `<div class="detail-section"><h4>참고 링크</h4><div class="detail-links">${d.links.map((l) => `<a href="${escapeHtml(l)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l)}</a>`).join("")}</div></div>`
     : "";
   const imagesHtml = (d.imageUrls || []).length
-    ? `<div class="detail-section"><h4>스크린샷</h4><div class="detail-images">${d.imageUrls.map((u) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(u)}" loading="lazy" /></a>`).join("")}</div></div>`
+    ? `<div class="detail-section"><h4>스크린샷</h4><div class="detail-images">${d.imageUrls.map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(u)}" alt="첨부 이미지 ${i + 1}" loading="lazy" /></a>`).join("")}</div></div>`
     : "";
   const answerHtml = d.answer
     ? `<div class="detail-section"><h4>답변</h4><div class="detail-answer"><p>${escapeHtml(d.answer)}</p></div></div>`

@@ -16,10 +16,10 @@ function escapeHtml(str) {
 function cardHtml(item) {
   const initial = escapeHtml((item.title || "?").trim().charAt(0).toUpperCase());
   const media = item.thumbnailUrl
-    ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="" loading="lazy" />`
+    ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)} 대표 이미지" loading="lazy" />`
     : `<span class="showcase-media-empty">${initial}</span>`;
   const icon = item.iconUrl
-    ? `<span class="showcase-icon"><img src="${escapeHtml(item.iconUrl)}" alt="" /></span>`
+    ? `<span class="showcase-icon"><img src="${escapeHtml(item.iconUrl)}" alt="${escapeHtml(item.title)} 아이콘" /></span>`
     : `<span class="showcase-icon is-fallback">${initial}</span>`;
   const tags = [item.category, ...(item.platforms || [])].filter(Boolean)
     .map((t) => `<span class="chip">${escapeHtml(t)}</span>`).join("");
