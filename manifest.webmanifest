@@ -1,7 +1,7 @@
 {
-  "name": "PlusHome Agency",
+  "name": "PlusHome",
   "short_name": "PlusHome",
-  "description": "PlusHome Agency가 직접 만들고 운영하는 앱 모음",
+  "description": "PlusHome이 직접 만들고 운영하는 앱 모음",
   "lang": "ko",
   "id": "/",
   "start_url": "/",

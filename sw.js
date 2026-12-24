@@ -1,6 +1,6 @@
-// PlusHome Agency 서비스 워커
+// PlusHome 서비스 워커
 // 화면 파일은 캐시하지 않고 항상 네트워크에서 받아(배포 즉시 반영), 연결이 끊겼을 때만 안내 페이지를 보여준다.
-const CACHE = "plushome-offline-v1";
+const CACHE = "plushome-offline-v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
