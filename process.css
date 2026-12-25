@@ -182,6 +182,7 @@
   line-height: 1.7;
   margin: 0;
 }
+.app-description strong { font-weight: 800; }
 
 /* ---- 스크린샷 크게 보기 (라이트박스) ---- */
 .app-shot a { display: block; cursor: zoom-in; border-radius: 12px; }

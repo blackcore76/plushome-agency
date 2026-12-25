@@ -94,6 +94,11 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+// 설명에서는 짝이 맞는 <b>, <strong>만 굵게 표시한다. 그 밖의 태그는 글자 그대로 보인다.
+function descriptionHtml(text) {
+  return escapeHtml(text).replace(/&lt;(b|strong)&gt;([\s\S]*?)&lt;\/\1&gt;/gi, "<strong>$2</strong>");
+}
+
 function errorMessage(err, fallback) {
   return (err && err.message) ? err.message : fallback;
 }
@@ -355,7 +360,7 @@ function renderDetail(id, d) {
       <h4>스크린샷</h4>
       ${shotsHtml}
     </section>
-    ${d.description ? `<section class="app-section"><h4>소개</h4><p class="app-description">${escapeHtml(d.description)}</p></section>` : ""}
+    ${d.description ? `<section class="app-section"><h4>소개</h4><p class="app-description">${descriptionHtml(d.description)}</p></section>` : ""}
     ${adminHtml}
   `;
 
