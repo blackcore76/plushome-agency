@@ -118,6 +118,69 @@ async function checkInquiryRateLimit(request) {
   });
 }
 
+// ---- 공개 목록 사본 ----
+// 방문자가 함수를 깨우지 않고 바로 읽도록, 누구나 보는 목록만 public/{이름} 문서에 만들어 둔다.
+// 문의 내용·연락처·비밀번호, 숨김 앱은 넣지 않는다. 읽기 규칙은 firestore.rules 참고.
+const PUBLIC_PAGE_SIZE = 15; // board.js의 PAGE_SIZE와 같아야 한다.
+const PUBLIC_MAX_BYTES = 900 * 1024; // Firestore 문서 한도(1MiB)보다 작게
+
+async function writePublicDoc(name, data) {
+  await db.collection("public").doc(name).set({ json: JSON.stringify(data) });
+}
+
+function toInquiryListItem(doc) {
+  const d = doc.data();
+  return {
+    id: doc.id,
+    title: d.title,
+    authorName: maskName(d.authorName || ""),
+    status: d.status || "pending",
+    createdAtMillis: d.createdAt ? d.createdAt.toMillis() : null,
+  };
+}
+
+async function publishInquiries() {
+  const [snap, countSnap] = await Promise.all([
+    db.collection("inquiries").orderBy("createdAt", "desc").limit(PUBLIC_PAGE_SIZE).get(),
+    db.collection("inquiries").count().get(),
+  ]);
+  await writePublicDoc("inquiries", { items: snap.docs.map(toInquiryListItem), total: countSnap.data().count });
+}
+
+async function publishProjects() {
+  const snap = await db.collection("projects").orderBy("createdAt", "desc").get();
+  const apps = [];
+  const lab = [];
+  const details = {};
+  for (const doc of snap.docs) {
+    const listing = normalizeListing(doc.data().listing);
+    if (listing === "hidden") continue;
+    (listing === "lab" ? lab : apps).push(toProjectListItem(doc));
+    details[doc.id] = toProjectDetail(doc.data());
+  }
+  const data = { apps, lab, details };
+  // 앱이 아주 많아지면 상세는 빼고 목록만 둔다(상세는 함수로 읽는다).
+  if (Buffer.byteLength(JSON.stringify(data)) > PUBLIC_MAX_BYTES) data.details = {};
+  await writePublicDoc("projects", data);
+}
+
+// 사본 갱신이 실패해도 등록·삭제 자체는 성공으로 둔다(다음 변경이나 새벽 작업 때 다시 만든다).
+async function refreshPublic(publish) {
+  try {
+    await publish();
+  } catch (e) {
+    logger.warn("공개 목록 사본 갱신 실패", e);
+  }
+}
+
+// 사본이 아직 없으면(처음 배포 등) 함수가 호출된 김에 만든다.
+async function ensurePublic(name, publish) {
+  await refreshPublic(async () => {
+    const doc = await db.collection("public").doc(name).get();
+    if (!doc.exists) await publish();
+  });
+}
+
 exports.submitInquiry = onCall(async (request) => {
   const data = request.data || {};
 
@@ -203,6 +266,7 @@ exports.submitInquiry = onCall(async (request) => {
     failedAttempts: 0,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
+  await refreshPublic(publishInquiries);
 
   return { id: docRef.id };
 });
@@ -223,16 +287,8 @@ exports.listInquiries = onCall(async (request) => {
     db.collection("inquiries").count().get(),
   ]);
 
-  const items = snap.docs.map((doc) => {
-    const d = doc.data();
-    return {
-      id: doc.id,
-      title: d.title,
-      authorName: maskName(d.authorName || ""),
-      status: d.status || "pending",
-      createdAtMillis: d.createdAt ? d.createdAt.toMillis() : null,
-    };
-  });
+  const items = snap.docs.map(toInquiryListItem);
+  await ensurePublic("inquiries", publishInquiries);
 
   return {
     items,
@@ -307,6 +363,7 @@ exports.deleteInquiry = onCall(async (request) => {
   }
 
   await deleteInquiryDoc(doc);
+  await refreshPublic(publishInquiries);
 
   return { ok: true };
 });
@@ -328,6 +385,7 @@ exports.postAnswer = onCall(async (request) => {
   }
 
   await docRef.update({ answer, status: "answered" });
+  await refreshPublic(publishInquiries);
   return { ok: true };
 });
 
@@ -359,6 +417,9 @@ exports.purgeOldInquiries = onSchedule(
     const rateCutoff = admin.firestore.Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
     const rateSnap = await db.collection("inquiryRate").where("updatedAt", "<", rateCutoff).limit(500).get();
     await Promise.all(rateSnap.docs.map((doc) => doc.ref.delete()));
+
+    await refreshPublic(publishInquiries);
+    await refreshPublic(publishProjects);
   }
 );
 
@@ -479,80 +540,25 @@ async function uploadProjectIcon(docId, icon) {
   return saveProjectFile(`projects/${docId}/icon.${ext}`, buffer, icon.contentType);
 }
 
-exports.createProject = onCall(async (request) => {
-  assertAdmin(request);
-  const data = request.data || {};
-  const fields = parseProjectFields(data);
-
-  const images = Array.isArray(data.images) ? data.images : [];
-  if (images.length > MAX_PROJECT_IMAGES) {
-    throw new HttpsError("invalid-argument", `이미지는 최대 ${MAX_PROJECT_IMAGES}장까지 가능합니다.`);
-  }
-
-  const docRef = db.collection("projects").doc();
-  const storedImages = await uploadProjectImages(docRef.id, images);
-  const icon = data.icon ? await uploadProjectIcon(docRef.id, data.icon) : null;
-
-  await docRef.set({
-    ...fields,
-    icon,
-    images: storedImages,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-
-  return { id: docRef.id };
-});
-
-exports.listProjects = onCall(async (request) => {
-  const data = request.data || {};
-  const pageSize = Math.min(Math.max(Number(data.pageSize) || 10, 1), 50);
-  const page = Math.max(Number(data.page) || 1, 1);
-  // listing: "apps"(기본) | "lab". 관리자가 apps 목록을 볼 때는 관리할 수 있게 모든 항목을 함께 준다.
-  const listing = data.listing === "lab" ? "lab" : "apps";
-  const admin = isAdminRequest(request);
-
-  // 앱 수가 적어 전체를 읽어 걸러낸 뒤 페이지를 나눈다(수백 개를 넘으면 색인 쿼리로 바꿀 것).
-  const snap = await db.collection("projects").orderBy("createdAt", "desc").get();
-  const matched = snap.docs.filter((doc) => {
-    const l = normalizeListing(doc.data().listing);
-    if (listing === "lab") return l === "lab";
-    return admin || l === "apps";
-  });
-
-  const items = matched.slice((page - 1) * pageSize, page * pageSize).map((doc) => {
-    const d = doc.data();
-    const thumb = d.images && d.images.length > 0 ? d.images[0] : null;
-    return {
-      id: doc.id,
-      title: d.title,
-      tagline: d.tagline || "",
-      category: d.category || "",
-      platforms: d.platforms || [],
-      status: normalizeProjectStatus(d.status),
-      listing: normalizeListing(d.listing),
-      primaryUrl: (d.links && d.links[0] && d.links[0].url) || "",
-      iconUrl: d.icon ? buildProjectImageUrl(d.icon) : "",
-      thumbnailUrl: thumb ? buildProjectImageUrl(thumb) : "",
-      imageCount: (d.images || []).length,
-    };
-  });
-
-  return { items, total: matched.length, page, pageSize };
-});
-
-exports.getProject = onCall(async (request) => {
-  const data = request.data || {};
-  const id = typeof data.id === "string" ? data.id : "";
-  if (!id) throw new HttpsError("invalid-argument", "잘못된 요청입니다.");
-
-  const doc = await db.collection("projects").doc(id).get();
-  if (!doc.exists) throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
-
+function toProjectListItem(doc) {
   const d = doc.data();
-  // 숨김 항목은 관리자만 볼 수 있다.
-  if (normalizeListing(d.listing) === "hidden" && !isAdminRequest(request)) {
-    throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
-  }
+  const thumb = d.images && d.images.length > 0 ? d.images[0] : null;
+  return {
+    id: doc.id,
+    title: d.title,
+    tagline: d.tagline || "",
+    category: d.category || "",
+    platforms: d.platforms || [],
+    status: normalizeProjectStatus(d.status),
+    listing: normalizeListing(d.listing),
+    primaryUrl: (d.links && d.links[0] && d.links[0].url) || "",
+    iconUrl: d.icon ? buildProjectImageUrl(d.icon) : "",
+    thumbnailUrl: thumb ? buildProjectImageUrl(thumb) : "",
+    imageCount: (d.images || []).length,
+  };
+}
+
+function toProjectDetail(d) {
   return {
     title: d.title,
     tagline: d.tagline || "",
@@ -573,8 +579,70 @@ exports.getProject = onCall(async (request) => {
       caption: img.caption || "",
       date: img.date || "",
     })),
-    isAdmin: !!(request.auth && request.auth.uid === ADMIN_UID),
   };
+}
+
+exports.createProject = onCall(async (request) => {
+  assertAdmin(request);
+  const data = request.data || {};
+  const fields = parseProjectFields(data);
+
+  const images = Array.isArray(data.images) ? data.images : [];
+  if (images.length > MAX_PROJECT_IMAGES) {
+    throw new HttpsError("invalid-argument", `이미지는 최대 ${MAX_PROJECT_IMAGES}장까지 가능합니다.`);
+  }
+
+  const docRef = db.collection("projects").doc();
+  const storedImages = await uploadProjectImages(docRef.id, images);
+  const icon = data.icon ? await uploadProjectIcon(docRef.id, data.icon) : null;
+
+  await docRef.set({
+    ...fields,
+    icon,
+    images: storedImages,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  await refreshPublic(publishProjects);
+
+  return { id: docRef.id };
+});
+
+exports.listProjects = onCall(async (request) => {
+  const data = request.data || {};
+  const pageSize = Math.min(Math.max(Number(data.pageSize) || 10, 1), 50);
+  const page = Math.max(Number(data.page) || 1, 1);
+  // listing: "apps"(기본) | "lab". 관리자가 apps 목록을 볼 때는 관리할 수 있게 모든 항목을 함께 준다.
+  const listing = data.listing === "lab" ? "lab" : "apps";
+  const admin = isAdminRequest(request);
+
+  // 앱 수가 적어 전체를 읽어 걸러낸 뒤 페이지를 나눈다(수백 개를 넘으면 색인 쿼리로 바꿀 것).
+  const snap = await db.collection("projects").orderBy("createdAt", "desc").get();
+  const matched = snap.docs.filter((doc) => {
+    const l = normalizeListing(doc.data().listing);
+    if (listing === "lab") return l === "lab";
+    return admin || l === "apps";
+  });
+
+  const items = matched.slice((page - 1) * pageSize, page * pageSize).map(toProjectListItem);
+  await ensurePublic("projects", publishProjects);
+
+  return { items, total: matched.length, page, pageSize };
+});
+
+exports.getProject = onCall(async (request) => {
+  const data = request.data || {};
+  const id = typeof data.id === "string" ? data.id : "";
+  if (!id) throw new HttpsError("invalid-argument", "잘못된 요청입니다.");
+
+  const doc = await db.collection("projects").doc(id).get();
+  if (!doc.exists) throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
+
+  const d = doc.data();
+  // 숨김 항목은 관리자만 볼 수 있다.
+  if (normalizeListing(d.listing) === "hidden" && !isAdminRequest(request)) {
+    throw new HttpsError("not-found", "존재하지 않는 프로젝트입니다.");
+  }
+  return { ...toProjectDetail(d), isAdmin: isAdminRequest(request) };
 });
 
 exports.updateProject = onCall(async (request) => {
@@ -652,6 +720,7 @@ exports.updateProject = onCall(async (request) => {
   await docRef.update(updates);
   // 문서를 먼저 바꾼 뒤 빠진 파일을 지운다(지우다 실패해도 화면은 정상).
   await Promise.all(removedImages.map((img) => bucket.file(img.path).delete({ ignoreNotFound: true })));
+  await refreshPublic(publishProjects);
 
   return { ok: true };
 });
@@ -670,6 +739,7 @@ exports.deleteProject = onCall(async (request) => {
   const files = [...(d.images || []), ...(d.icon ? [d.icon] : [])];
   await Promise.all(files.map((f) => bucket.file(f.path).delete({ ignoreNotFound: true })));
   await docRef.delete();
+  await refreshPublic(publishProjects);
 
   return { ok: true };
 });

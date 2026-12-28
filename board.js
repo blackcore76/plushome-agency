@@ -145,8 +145,11 @@ function renderList(page, items, total) {
   renderPagination(page, total);
 }
 
+let listRequest = 0;
+
 async function loadList(page) {
   currentPage = page;
+  const request = ++listRequest;
   const cached = readListCache(page);
   if (cached) {
     renderList(page, cached.items, cached.total);
@@ -155,13 +158,15 @@ async function loadList(page) {
     pagination.innerHTML = "";
   }
   try {
-    const res = await callListInquiries({ page, pageSize: PAGE_SIZE });
-    // 기다리는 동안 다른 페이지로 이동했으면 늦게 온 응답은 버린다.
-    if (page !== currentPage) return;
-    renderList(page, res.data.items, res.data.total);
-    writeListCache(page, res.data);
+    // 첫 페이지는 공개 사본에서 바로 읽고, 없을 때만 함수를 부른다.
+    let data = page === 1 && window.PublicData ? await window.PublicData.get("inquiries") : null;
+    if (!data) data = (await callListInquiries({ page, pageSize: PAGE_SIZE })).data;
+    // 기다리는 동안 다른 요청이 시작됐으면 늦게 온 응답은 버린다.
+    if (request !== listRequest) return;
+    renderList(page, data.items, data.total);
+    writeListCache(page, data);
   } catch (err) {
-    if (cached || page !== currentPage) return;
+    if (cached || request !== listRequest) return;
     listBody.innerHTML = `<tr><td colspan="4" class="board-empty">${escapeHtml(errorMessage(err, "목록을 불러오지 못했습니다."))}</td></tr>`;
   }
 }

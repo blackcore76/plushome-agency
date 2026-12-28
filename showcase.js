@@ -55,24 +55,19 @@ function render(allItems) {
   grid.innerHTML = items.map(cardHtml).join("");
 }
 
-async function loadShowcase() {
-  let cached = null;
+function readCache(key) {
   try {
-    cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-  } catch (e) {}
-  if (cached) render(cached);
-  try {
-    const res = await callListProjects({ page: 1, pageSize: 20 });
-    render(res.data.items);
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(res.data.items || []));
-    } catch (e) {}
-  } catch (err) {
-    if (!cached) section.hidden = true;
+    return JSON.parse(localStorage.getItem(key) || "null");
+  } catch (e) {
+    return null;
   }
 }
 
-loadShowcase();
+function writeCache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
+}
 
 // ---- 다른 프로젝트 (공개 위치 = lab) ----
 const labSection = document.getElementById("lab");
@@ -93,22 +88,21 @@ function renderLab(items) {
   labSection.hidden = false;
 }
 
-async function loadLab() {
-  let cached = null;
+// 두 영역은 같은 공개 사본을 쓰고, 사본이 없을 때만 함수를 부른다.
+const publicProjects = window.PublicData ? window.PublicData.get("projects") : Promise.resolve(null);
+
+async function load(cacheKey, publicKey, params, show, hide) {
+  const cached = readCache(cacheKey);
+  if (cached) show(cached);
   try {
-    cached = JSON.parse(localStorage.getItem(LAB_CACHE_KEY) || "null");
-  } catch (e) {}
-  if (cached) renderLab(cached);
-  try {
-    const res = await callListProjects({ listing: "lab", page: 1, pageSize: 20 });
-    const items = res.data.items || [];
-    renderLab(items);
-    try {
-      localStorage.setItem(LAB_CACHE_KEY, JSON.stringify(items));
-    } catch (e) {}
+    const shared = await publicProjects;
+    const items = shared ? shared[publicKey] : (await callListProjects(params)).data.items || [];
+    show(items);
+    writeCache(cacheKey, items);
   } catch (err) {
-    if (!cached) labSection.hidden = true;
+    if (!cached) hide();
   }
 }
 
-loadLab();
+load(CACHE_KEY, "apps", { page: 1, pageSize: 20 }, render, () => { section.hidden = true; });
+load(LAB_CACHE_KEY, "lab", { listing: "lab", page: 1, pageSize: 20 }, renderLab, () => { labSection.hidden = true; });

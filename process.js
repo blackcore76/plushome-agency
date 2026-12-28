@@ -12,9 +12,14 @@ const auth = getAuth(app);
 
 let isSignedIn = false;
 onAuthStateChanged(auth, (user) => {
+  const changed = isSignedIn !== !!user;
   isSignedIn = !!user;
   const btnNew = document.getElementById("btn-new-project");
   if (btnNew) btnNew.hidden = !isSignedIn;
+  // 로그인 상태가 바뀌면 다시 읽는다(관리자는 숨김 항목과 수정 버튼이 필요하다).
+  if (!changed) return;
+  if (!viewDetail.hidden && currentDetailId) openDetail(currentDetailId);
+  else if (!viewList.hidden) loadList(currentPage);
 });
 
 const PAGE_SIZE = 10;
@@ -49,6 +54,9 @@ platformChecks.innerHTML = PLATFORMS.map((p) =>
 ).join("");
 
 let currentPage = 1;
+let currentDetailId = null;
+let listRequest = 0;
+let detailRequest = 0;
 // 등록·수정 폼의 스크린샷 목록(최종 순서). 기존 이미지는 { key, url }, 새 이미지는 { data, contentType, url }.
 let shotItems = [];
 let editingProjectId = null;
@@ -239,8 +247,16 @@ function renderList(page, items, total) {
   renderPagination(page, total);
 }
 
+// 방문자는 공개 사본에서 바로 읽는다. 관리자이거나 사본이 없으면 null.
+async function readPublicProjects() {
+  if (isSignedIn || !window.PublicData) return null;
+  const data = await window.PublicData.get("projects");
+  return isSignedIn ? null : data;
+}
+
 async function loadList(page) {
   currentPage = page;
+  const request = ++listRequest;
   const cached = readListCache(page);
   if (cached) {
     renderList(page, cached.items, cached.total);
@@ -249,12 +265,14 @@ async function loadList(page) {
     pagination.innerHTML = "";
   }
   try {
-    const res = await callListProjects({ page, pageSize: PAGE_SIZE });
-    if (page !== currentPage) return;
-    renderList(page, res.data.items, res.data.total);
-    writeListCache(page, res.data);
+    const shared = await readPublicProjects();
+    let data = shared && { items: shared.apps.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: shared.apps.length };
+    if (!data) data = (await callListProjects({ page, pageSize: PAGE_SIZE })).data;
+    if (request !== listRequest) return;
+    renderList(page, data.items, data.total);
+    writeListCache(page, data);
   } catch (err) {
-    if (cached || page !== currentPage) return;
+    if (cached || request !== listRequest) return;
     projectGrid.innerHTML = `<div class="board-empty">${escapeHtml(errorMessage(err, "목록을 불러오지 못했습니다."))}</div>`;
   }
 }
@@ -300,13 +318,19 @@ function setAppParam(id) {
 }
 
 async function openDetail(id) {
+  currentDetailId = id;
+  const request = ++detailRequest;
   setAppParam(id);
   showView("detail");
   detailBody.innerHTML = '<div class="board-empty">불러오는 중…</div>';
   try {
-    const res = await callGetProject({ id });
-    renderDetail(id, res.data);
+    const shared = await readPublicProjects();
+    let data = shared && shared.details[id];
+    if (!data) data = (await callGetProject({ id })).data;
+    if (request !== detailRequest) return;
+    renderDetail(id, data);
   } catch (err) {
+    if (request !== detailRequest) return;
     detailBody.innerHTML = `<div class="board-empty">${escapeHtml(errorMessage(err, "불러오지 못했습니다."))}</div>`;
   }
 }
