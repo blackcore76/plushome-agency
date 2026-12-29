@@ -175,7 +175,7 @@ async function loadList(page) {
   }
   try {
     // 첫 페이지는 공개 사본에서 바로 읽고, 없을 때만 함수를 부른다.
-    let data = page === 1 && window.PublicData ? await window.PublicData.get("inquiries") : null;
+    let data = page === 1 && window.PublicData ? await window.PublicData.get("inquiries-v2") : null;
     if (!data) data = (await callListInquiries({ page, pageSize: PAGE_SIZE })).data;
     // 기다리는 동안 다른 요청이 시작됐으면 늦게 온 응답은 버린다.
     if (request !== listRequest) return;

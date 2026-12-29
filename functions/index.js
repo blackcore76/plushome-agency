@@ -123,6 +123,8 @@ async function checkInquiryRateLimit(request) {
 // 방문자가 함수를 깨우지 않고 바로 읽도록, 누구나 보는 목록만 public/{이름} 문서에 만들어 둔다.
 // 문의 내용·연락처·비밀번호, 숨김 앱은 넣지 않는다. 읽기 규칙은 firestore.rules 참고.
 const PUBLIC_PAGE_SIZE = 15; // board.js의 PAGE_SIZE와 같아야 한다.
+// 목록 순서나 형식이 바뀌면 이름을 올려 예전 사본을 읽지 않게 한다.
+const PUBLIC_INQUIRIES = "inquiries-v2";
 const PUBLIC_MAX_BYTES = 900 * 1024; // Firestore 문서 한도(1MiB)보다 작게
 
 async function writePublicDoc(name, data) {
@@ -141,12 +143,22 @@ function toInquiryListItem(doc) {
   };
 }
 
+// 공지를 맨 위에 두고 각각 최신순으로 나눈 목록. 예전 글에는 notice 값이 없어 정렬 쿼리 대신
+// 목록에 필요한 항목만 읽어 직접 나눈다(1년 지난 문의는 지워지므로 수가 크게 늘지 않는다).
+async function listInquiryPage(page, pageSize) {
+  const snap = await db.collection("inquiries")
+    .orderBy("createdAt", "desc")
+    .select("title", "authorName", "status", "createdAt", "notice")
+    .get();
+  const items = snap.docs.map(toInquiryListItem);
+  const sorted = [...items.filter((i) => i.notice), ...items.filter((i) => !i.notice)];
+  return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: sorted.length };
+}
+
 async function publishInquiries() {
-  const [snap, countSnap] = await Promise.all([
-    db.collection("inquiries").orderBy("createdAt", "desc").limit(PUBLIC_PAGE_SIZE).get(),
-    db.collection("inquiries").count().get(),
-  ]);
-  await writePublicDoc("inquiries", { items: snap.docs.map(toInquiryListItem), total: countSnap.data().count });
+  await writePublicDoc(PUBLIC_INQUIRIES, await listInquiryPage(1, PUBLIC_PAGE_SIZE));
+  // 예전 이름의 사본은 갱신되지 않으므로, 지운 글의 제목이 남지 않게 삭제한다.
+  await db.collection("public").doc("inquiries").delete();
 }
 
 async function publishProjects() {
@@ -282,26 +294,10 @@ exports.listInquiries = onCall(async (request) => {
   const pageSize = Math.min(Math.max(Number(data.pageSize) || 15, 1), 50);
   const page = Math.max(Number(data.page) || 1, 1);
 
-  const query = db
-    .collection("inquiries")
-    .orderBy("createdAt", "desc")
-    .offset((page - 1) * pageSize)
-    .limit(pageSize);
+  const result = await listInquiryPage(page, pageSize);
+  await ensurePublic(PUBLIC_INQUIRIES, publishInquiries);
 
-  const [snap, countSnap] = await Promise.all([
-    query.get(),
-    db.collection("inquiries").count().get(),
-  ]);
-
-  const items = snap.docs.map(toInquiryListItem);
-  await ensurePublic("inquiries", publishInquiries);
-
-  return {
-    items,
-    total: countSnap.data().count,
-    page,
-    pageSize,
-  };
+  return { ...result, page, pageSize };
 });
 
 exports.verifyInquiryPassword = onCall(async (request) => {
