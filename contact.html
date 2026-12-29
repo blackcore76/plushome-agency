@@ -29,7 +29,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" />
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js" />
 <link rel="stylesheet" href="style.css?v=11" />
-<link rel="stylesheet" href="board.css?v=3" />
+<link rel="stylesheet" href="board.css?v=4" />
 </head>
 <body>
 
@@ -55,7 +55,7 @@
     <div class="wrap">
       <span class="label">문의</span>
       <h2 style="font-size:clamp(28px,4vw,44px);letter-spacing:-0.6px;margin:14px 0 16px;">문의게시판</h2>
-      <p style="color:var(--muted);font-size:16px;margin-bottom:40px;">제작 문의, 사용 피드백, 협업 제안 등 무엇이든 남겨주세요.<br>모든 글은 비밀글로 처리되며, 작성 시 입력한 비밀번호로만 열람할 수 있습니다.</p>
+      <p style="color:var(--muted);font-size:16px;margin-bottom:40px;">제작 문의, 사용 피드백, 협업 제안 등 무엇이든 남겨주세요.<br>공지를 제외한 모든 글은 비밀글로 처리되며, 작성 시 입력한 비밀번호로만 열람할 수 있습니다.</p>
 
       <div id="board-root">
 
@@ -81,12 +81,13 @@
           <form id="form-write" class="board-form" novalidate>
             <div class="field-row">
               <label>제목 <input type="text" name="title" maxlength="100" required /></label>
+              <label class="notice-check" id="notice-field" hidden><input type="checkbox" name="notice" id="notice-check" /> 공지로 등록 (제목 굵게 · 비밀번호 없이 누구나 열람)</label>
             </div>
-            <div class="field-row two">
+            <div class="field-row two" data-private>
               <label>이름 <input type="text" name="authorName" maxlength="40" required /></label>
               <label>연락처(전화 또는 이메일) <input type="text" name="contact" maxlength="100" required /></label>
             </div>
-            <div class="field-row">
+            <div class="field-row" data-private>
               <label>비밀번호 (4~30자, 글 열람 시 필요) <input type="password" name="password" minlength="4" maxlength="30" required /></label>
             </div>
             <div class="field-row">
@@ -182,6 +183,6 @@
 
 <script src="app.js?v=2"></script>
 <script type="module" src="admin-auth.js?v=4"></script>
-<script type="module" src="board.js?v=5"></script>
+<script type="module" src="board.js?v=6"></script>
 </body>
 </html>

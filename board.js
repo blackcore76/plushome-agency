@@ -13,7 +13,22 @@ const auth = getAuth(app);
 let isSignedIn = false;
 onAuthStateChanged(auth, (user) => {
   isSignedIn = !!user;
+  // 공지 체크는 관리자에게만 보인다.
+  document.getElementById("notice-field").hidden = !isSignedIn;
+  if (!isSignedIn) {
+    noticeCheck.checked = false;
+    applyNoticeMode();
+  }
 });
+
+const noticeCheck = document.getElementById("notice-check");
+
+// 공지는 이름·연락처·비밀번호가 필요 없다.
+function applyNoticeMode() {
+  document.querySelectorAll("#form-write [data-private]").forEach((row) => { row.hidden = noticeCheck.checked; });
+  document.getElementById("btn-submit").textContent = noticeCheck.checked ? "공지 등록" : "문의 등록";
+}
+noticeCheck.addEventListener("change", applyNoticeMode);
 
 const PAGE_SIZE = 15;
 const MAX_IMAGES = 3;
@@ -132,13 +147,14 @@ function renderList(page, items, total) {
     listBody.innerHTML = "";
     for (const item of items) {
       const tr = document.createElement("tr");
+      if (item.notice) tr.className = "notice-row";
       tr.innerHTML = `
-        <td class="title-cell"><span class="lock">🔒</span>${escapeHtml(item.title)}</td>
+        <td class="title-cell">${item.notice ? "" : '<span class="lock">🔒</span>'}${escapeHtml(item.title)}</td>
         <td>${escapeHtml(item.authorName)}</td>
         <td>${formatDate(item.createdAtMillis)}</td>
-        <td><span class="badge ${item.status === "answered" ? "answered" : "pending"}">${item.status === "answered" ? "답변완료" : "답변대기"}</span></td>
+        <td>${item.notice ? '<span class="badge notice">공지</span>' : `<span class="badge ${item.status === "answered" ? "answered" : "pending"}">${item.status === "answered" ? "답변완료" : "답변대기"}</span>`}</td>
       `;
-      tr.addEventListener("click", () => openDetail(item.id));
+      tr.addEventListener("click", () => openDetail(item.id, item.notice));
       listBody.appendChild(tr);
     }
   }
@@ -213,8 +229,20 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-async function openDetail(id) {
+async function openDetail(id, notice) {
   pendingDetailId = id;
+
+  // 공지는 비밀번호 없이 연다.
+  if (notice && !isSignedIn) {
+    try {
+      const res = await callVerifyPassword({ id });
+      renderDetail(res.data);
+      showView("detail");
+    } catch (err) {
+      showToast(errorMessage(err, "불러오지 못했습니다."));
+    }
+    return;
+  }
 
   if (isSignedIn) {
     try {
@@ -272,7 +300,12 @@ function renderDetail(d) {
   const answerHtml = d.answer
     ? `<div class="detail-section"><h4>답변</h4><div class="detail-answer"><p>${escapeHtml(d.answer)}</p></div></div>`
     : "";
-  const adminFormHtml = d.isAdmin
+  const adminFormHtml = d.isAdmin && d.notice
+    ? `<div class="detail-section">
+        <div id="admin-answer-error" class="form-error" hidden></div>
+        <button type="button" class="btn btn-danger" id="btn-delete-inquiry">이 공지 삭제</button>
+      </div>`
+    : d.isAdmin
     ? `<div class="detail-section">
         <h4>관리자 답변</h4>
         <form id="admin-answer-form" class="board-form">
@@ -293,12 +326,12 @@ function renderDetail(d) {
       <h3>${escapeHtml(d.title)}</h3>
       <div class="detail-meta">
         <span>${escapeHtml(d.authorName)}</span>
-        <span>${escapeHtml(d.contact)}</span>
+        ${d.notice ? "" : `<span>${escapeHtml(d.contact)}</span>`}
         <span>${formatDate(d.createdAtMillis)}</span>
-        <span class="badge ${d.status === "answered" ? "answered" : "pending"}">${d.status === "answered" ? "답변완료" : "답변대기"}</span>
+        ${d.notice ? '<span class="badge notice">공지</span>' : `<span class="badge ${d.status === "answered" ? "answered" : "pending"}">${d.status === "answered" ? "답변완료" : "답변대기"}</span>`}
       </div>
     </div>
-    <div class="detail-section"><h4>문의 내용</h4><p>${escapeHtml(d.content)}</p></div>
+    <div class="detail-section"><h4>${d.notice ? "내용" : "문의 내용"}</h4><p>${escapeHtml(d.content)}</p></div>
     ${linksHtml}
     ${imagesHtml}
     ${answerHtml}
@@ -358,6 +391,7 @@ let formOpenedAt = 0;
 document.getElementById("btn-new").addEventListener("click", () => {
   formOpenedAt = performance.now();
   formWrite.reset();
+  applyNoticeMode();
   selectedImages = [];
   filePreview.innerHTML = "";
   formError.hidden = true;
@@ -435,6 +469,7 @@ formWrite.addEventListener("submit", async (e) => {
     images: selectedImages,
     website: fd.get("website") || "",
     fillMs: Math.round(performance.now() - formOpenedAt),
+    notice: isSignedIn && noticeCheck.checked,
   };
 
   btnSubmit.disabled = true;
@@ -443,13 +478,13 @@ formWrite.addEventListener("submit", async (e) => {
     await callSubmitInquiry(payload);
     showView("list");
     loadList(1);
-    showToast("문의가 등록되었습니다. 입력하신 비밀번호로 목록에서 열람하실 수 있습니다.");
+    showToast(payload.notice ? "공지를 등록했습니다." : "문의가 등록되었습니다. 입력하신 비밀번호로 목록에서 열람하실 수 있습니다.");
   } catch (err) {
     formError.textContent = errorMessage(err, "등록 중 오류가 발생했습니다.");
     formError.hidden = false;
   } finally {
     btnSubmit.disabled = false;
-    btnSubmit.textContent = "문의 등록";
+    applyNoticeMode();
   }
 });
 

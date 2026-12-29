@@ -26,6 +26,11 @@
 .board-table tbody tr:hover { background: var(--bg-soft); }
 .board-table td.title-cell { color: var(--ink); font-weight: 600; }
 .board-table td.title-cell .lock { margin-right: 6px; opacity: 0.6; }
+.board-table tr.notice-row { background: var(--accent-soft); }
+.board-table tr.notice-row td.title-cell { font-weight: 800; }
+.badge.notice { background: var(--ink); color: var(--bg); }
+.board-form .field-row label.notice-check { flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.board-form .notice-check input { width: auto; margin: 0; }
 .board-empty { text-align: center; color: var(--faint); padding: 40px 0 !important; }
 
 .skeleton-bar {

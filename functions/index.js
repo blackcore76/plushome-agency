@@ -61,6 +61,7 @@ function buildDetail(d, isAdmin) {
     content: d.content,
     links: d.links || [],
     imageUrls: buildImageUrls(d.images),
+    notice: !!d.notice,
     status: d.status || "pending",
     answer: d.answer || "",
     createdAtMillis: d.createdAt ? d.createdAt.toMillis() : null,
@@ -133,7 +134,8 @@ function toInquiryListItem(doc) {
   return {
     id: doc.id,
     title: d.title,
-    authorName: maskName(d.authorName || ""),
+    authorName: d.notice ? d.authorName : maskName(d.authorName || ""),
+    notice: !!d.notice,
     status: d.status || "pending",
     createdAtMillis: d.createdAt ? d.createdAt.toMillis() : null,
   };
@@ -181,31 +183,34 @@ async function ensurePublic(name, publish) {
   });
 }
 
+// 공지는 관리자만 쓰고, 비밀번호 없이 누구나 읽는다. 작성자 정보와 스팸 검사는 필요 없다.
 exports.submitInquiry = onCall(async (request) => {
   const data = request.data || {};
+  const notice = data.notice === true;
+  if (notice) assertAdmin(request);
 
   if (typeof data.website === "string" && data.website.trim() !== "") {
     return { id: "ok" };
   }
   // 폼을 연 뒤 너무 빨리 제출하면 봇으로 보고, 저장하지 않은 채 성공처럼 응답한다.
   const fillMs = Number(data.fillMs);
-  if (Number.isFinite(fillMs) && fillMs < MIN_FILL_MS) {
+  if (!notice && Number.isFinite(fillMs) && fillMs < MIN_FILL_MS) {
     return { id: "ok" };
   }
 
   const title = assertString(data.title, "제목", MAX_TITLE);
-  const authorName = assertString(data.authorName, "이름", MAX_NAME);
-  const contact = assertString(data.contact, "연락처", MAX_CONTACT);
-  const content = assertString(data.content, "문의 내용", MAX_CONTENT);
-  if (/(https?:\/\/|www\.)/i.test(title)) {
+  const authorName = notice ? "PlusHome" : assertString(data.authorName, "이름", MAX_NAME);
+  const contact = notice ? "" : assertString(data.contact, "연락처", MAX_CONTACT);
+  const content = assertString(data.content, notice ? "내용" : "문의 내용", MAX_CONTENT);
+  if (!notice && /(https?:\/\/|www\.)/i.test(title)) {
     throw new HttpsError("invalid-argument", "제목에는 링크를 넣을 수 없습니다.");
   }
-  if ((content.match(URL_PATTERN) || []).length > MAX_CONTENT_URLS) {
+  if (!notice && (content.match(URL_PATTERN) || []).length > MAX_CONTENT_URLS) {
     throw new HttpsError("invalid-argument", `본문에는 링크를 ${MAX_CONTENT_URLS}개까지 넣을 수 있습니다. 참고 링크 칸을 이용해 주세요.`);
   }
 
   const password = data.password;
-  if (typeof password !== "string" || password.length < 4 || password.length > 30) {
+  if (!notice && (typeof password !== "string" || password.length < 4 || password.length > 30)) {
     throw new HttpsError("invalid-argument", "비밀번호는 4~30자로 입력해주세요.");
   }
 
@@ -235,9 +240,9 @@ exports.submitInquiry = onCall(async (request) => {
     decodedImages.push({ buffer, contentType: img.contentType });
   }
 
-  await checkInquiryRateLimit(request);
+  if (!notice) await checkInquiryRateLimit(request);
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = notice ? "" : await bcrypt.hash(password, 10);
   const docRef = db.collection("inquiries").doc();
 
   const storedImages = [];
@@ -261,6 +266,7 @@ exports.submitInquiry = onCall(async (request) => {
     content,
     links,
     images: storedImages,
+    notice,
     status: "pending",
     answer: "",
     failedAttempts: 0,
@@ -302,7 +308,7 @@ exports.verifyInquiryPassword = onCall(async (request) => {
   const data = request.data || {};
   const id = typeof data.id === "string" ? data.id : "";
   const password = typeof data.password === "string" ? data.password : "";
-  if (!id || !password) {
+  if (!id) {
     throw new HttpsError("invalid-argument", "잘못된 요청입니다.");
   }
 
@@ -312,6 +318,12 @@ exports.verifyInquiryPassword = onCall(async (request) => {
     throw new HttpsError("not-found", "존재하지 않는 문의입니다.");
   }
   const d = doc.data();
+  const isAdmin = !!(request.auth && request.auth.uid === ADMIN_UID);
+
+  if (d.notice) return buildDetail(d, isAdmin);
+  if (!password) {
+    throw new HttpsError("invalid-argument", "잘못된 요청입니다.");
+  }
 
   if ((d.failedAttempts || 0) >= MAX_FAILED_ATTEMPTS) {
     throw new HttpsError("resource-exhausted", "비밀번호 시도 횟수를 초과했습니다.");
@@ -327,7 +339,7 @@ exports.verifyInquiryPassword = onCall(async (request) => {
     await docRef.update({ failedAttempts: 0 });
   }
 
-  return buildDetail(d, !!(request.auth && request.auth.uid === ADMIN_UID));
+  return buildDetail(d, isAdmin);
 });
 
 exports.adminGetInquiry = onCall(async (request) => {
@@ -392,7 +404,6 @@ exports.postAnswer = onCall(async (request) => {
 // ---- 문의 보유 기간 관리 ----
 // 개인정보처리방침 제4조: 문의는 작성일로부터 1년간 보관한 뒤 파기한다.
 const INQUIRY_RETENTION_DAYS = 365;
-const PURGE_BATCH = 100;
 
 async function deleteInquiryDoc(doc) {
   const d = doc.data();
@@ -404,13 +415,11 @@ exports.purgeOldInquiries = onSchedule(
   { schedule: "every day 04:00", timeZone: "Asia/Seoul" },
   async () => {
     const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - INQUIRY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-    let deleted = 0;
-    for (;;) {
-      const snap = await db.collection("inquiries").where("createdAt", "<", cutoff).limit(PURGE_BATCH).get();
-      for (const doc of snap.docs) await deleteInquiryDoc(doc);
-      deleted += snap.size;
-      if (snap.size < PURGE_BATCH) break;
-    }
+    // 공지는 문의(개인정보)가 아니므로 남긴다.
+    const snap = await db.collection("inquiries").where("createdAt", "<", cutoff).get();
+    const expired = snap.docs.filter((doc) => !doc.data().notice);
+    for (const doc of expired) await deleteInquiryDoc(doc);
+    const deleted = expired.length;
     logger.info(`보유 기간(${INQUIRY_RETENTION_DAYS}일)이 지난 문의 ${deleted}건 삭제`);
 
     // 연속 작성 제한용 기록은 하루가 지나면 지운다.
